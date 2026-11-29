@@ -13,5 +13,5 @@ log_file = "logs/deapp.log"
 # path must identify a test workbook, never the production workbook.
 
 [dropbox]
-# workbook_path = "/folder/production-workbook.xlsx"
+workbook_path = "/PR - Production/PDR - Production Daily Report/Automation Testing.xlsx"
 test_workbook_path = "/PR - Production/PDR - Production Daily Report/Automation Testing/BL_-_Processing___Packaging_Report_-_renamed_tables.xlsx"

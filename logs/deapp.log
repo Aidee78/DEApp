@@ -1,0 +1,226 @@
+2026-11-29 18:56:06,562 | INFO | __main__ | DEApp started.
+2026-11-29 18:56:13,521 | INFO | deapp.services.zoho.authentication | Zoho access token refreshed and cached in memory.
+2026-11-29 18:56:14,965 | INFO | deapp.services.zoho.mail_client | Retrieved 0 candidate Zoho messages for the requested dates.
+2026-11-29 18:56:14,966 | INFO | deapp.services.zoho.selection | Zoho returned 0 message records for selection.
+2026-11-29 18:56:15,368 | INFO | deapp.services.zoho.mail_client | Retrieved 0 candidate Zoho messages for the requested dates.
+2026-11-29 18:56:15,377 | INFO | deapp.services.zoho.selection | Zoho returned 0 message records for selection.
+2026-11-29 18:56:15,679 | INFO | deapp.services.zoho.mail_client | Retrieved 0 candidate Zoho messages for the requested dates.
+2026-11-29 18:56:15,681 | INFO | deapp.services.zoho.selection | Zoho returned 0 message records for selection.
+2026-11-29 18:56:16,036 | INFO | deapp.services.zoho.mail_client | Retrieved 3 candidate Zoho messages for the requested dates.
+2026-11-29 18:56:16,037 | INFO | deapp.services.zoho.selection | Zoho returned 3 message records for selection.
+2026-11-29 18:56:16,428 | INFO | deapp.services.zoho.mail_client | Retrieved 0 candidate Zoho messages for the requested dates.
+2026-11-29 18:56:16,429 | INFO | deapp.services.zoho.selection | Zoho returned 0 message records for selection.
+2026-11-29 18:56:16,815 | INFO | deapp.services.zoho.mail_client | Retrieved 0 candidate Zoho messages for the requested dates.
+2026-11-29 18:56:16,817 | INFO | deapp.services.zoho.selection | Zoho returned 0 message records for selection.
+2026-11-29 18:56:17,181 | INFO | deapp.services.zoho.mail_client | Retrieved 4 candidate Zoho messages for the requested dates.
+2026-11-29 18:56:17,182 | INFO | deapp.services.zoho.selection | Zoho returned 4 message records for selection.
+2026-11-29 18:56:17,637 | INFO | deapp.services.zoho.mail_client | Retrieved 0 candidate Zoho messages for the requested dates.
+2026-11-29 18:56:17,638 | INFO | deapp.services.zoho.selection | Zoho returned 0 message records for selection.
+2026-11-29 18:56:18,019 | INFO | deapp.services.zoho.mail_client | Retrieved 10 candidate Zoho messages for the requested dates.
+2026-11-29 18:56:18,020 | INFO | deapp.services.zoho.selection | Zoho returned 10 message records for selection.
+2026-11-29 18:56:19,337 | INFO | deapp.services.zoho.mail_client | Retrieved 8 candidate Zoho messages for the requested dates.
+2026-11-29 18:56:19,338 | INFO | deapp.services.zoho.selection | Zoho returned 8 message records for selection.
+2026-11-29 18:56:20,523 | INFO | deapp.services.zoho.mail_client | Retrieved 9 candidate Zoho messages for the requested dates.
+2026-11-29 18:56:20,524 | INFO | deapp.services.zoho.selection | Zoho returned 9 message records for selection.
+2026-11-29 18:56:21,662 | INFO | deapp.services.zoho.mail_client | Retrieved 7 candidate Zoho messages for the requested dates.
+2026-11-29 18:56:21,662 | INFO | deapp.services.zoho.selection | Zoho returned 7 message records for selection.
+2026-11-29 18:56:22,700 | INFO | deapp.services.zoho.mail_client | Retrieved 12 candidate Zoho messages for the requested dates.
+2026-11-29 18:56:22,701 | INFO | deapp.services.zoho.selection | Zoho returned 12 message records for selection.
+2026-11-29 18:56:23,825 | INFO | deapp.services.zoho.mail_client | Retrieved 8 candidate Zoho messages for the requested dates.
+2026-11-29 18:56:23,826 | INFO | deapp.services.zoho.selection | Zoho returned 8 message records for selection.
+2026-11-29 18:56:25,783 | INFO | dropbox | Refreshing access token.
+2026-11-29 18:56:26,744 | INFO | dropbox | Request to files/download
+2026-11-29 18:57:04,393 | INFO | dropbox | Request to files/upload
+2026-11-29 18:57:06,182 | INFO | deapp.application.workflow | Uploaded workbook revision 016616e0589ffe90000000302e87bd1 after processing 11 messages and 100 records.
+2026-11-29 18:57:06,203 | INFO | __main__ | DEApp completed for 2026-01-01 through 2026-01-14.
+2026-11-29 18:57:06,203 | INFO | __main__ | DEApp stopped successfully.
+2026-11-29 19:00:01,253 | INFO | __main__ | DEApp started.
+2026-11-29 19:00:10,930 | INFO | deapp.services.zoho.authentication | Zoho access token refreshed and cached in memory.
+2026-11-29 19:00:12,367 | INFO | deapp.services.zoho.mail_client | Retrieved 8 candidate Zoho messages for the requested dates.
+2026-11-29 19:00:12,437 | INFO | deapp.services.zoho.selection | Zoho returned 8 message records for selection.
+2026-11-29 19:00:15,702 | INFO | deapp.services.zoho.mail_client | Retrieved 11 candidate Zoho messages for the requested dates.
+2026-11-29 19:00:15,704 | INFO | deapp.services.zoho.selection | Zoho returned 11 message records for selection.
+2026-11-29 19:00:17,067 | INFO | deapp.services.zoho.mail_client | Retrieved 12 candidate Zoho messages for the requested dates.
+2026-11-29 19:00:17,069 | INFO | deapp.services.zoho.selection | Zoho returned 12 message records for selection.
+2026-11-29 19:00:18,858 | INFO | deapp.services.zoho.mail_client | Retrieved 8 candidate Zoho messages for the requested dates.
+2026-11-29 19:00:18,859 | INFO | deapp.services.zoho.selection | Zoho returned 8 message records for selection.
+2026-11-29 19:00:19,648 | INFO | deapp.services.zoho.mail_client | Retrieved 9 candidate Zoho messages for the requested dates.
+2026-11-29 19:00:19,648 | INFO | deapp.services.zoho.selection | Zoho returned 9 message records for selection.
+2026-11-29 19:00:20,467 | INFO | deapp.services.zoho.mail_client | Retrieved 13 candidate Zoho messages for the requested dates.
+2026-11-29 19:00:20,468 | INFO | deapp.services.zoho.selection | Zoho returned 13 message records for selection.
+2026-11-29 19:00:21,885 | INFO | deapp.services.zoho.mail_client | Retrieved 13 candidate Zoho messages for the requested dates.
+2026-11-29 19:00:21,886 | INFO | deapp.services.zoho.selection | Zoho returned 13 message records for selection.
+2026-11-29 19:00:23,583 | INFO | deapp.services.zoho.mail_client | Retrieved 18 candidate Zoho messages for the requested dates.
+2026-11-29 19:00:23,584 | INFO | deapp.services.zoho.selection | Zoho returned 18 message records for selection.
+2026-11-29 19:00:25,185 | INFO | deapp.services.zoho.mail_client | Retrieved 12 candidate Zoho messages for the requested dates.
+2026-11-29 19:00:25,186 | INFO | deapp.services.zoho.selection | Zoho returned 12 message records for selection.
+2026-11-29 19:00:27,215 | INFO | deapp.services.zoho.mail_client | Retrieved 18 candidate Zoho messages for the requested dates.
+2026-11-29 19:00:27,216 | INFO | deapp.services.zoho.selection | Zoho returned 18 message records for selection.
+2026-11-29 19:00:29,126 | INFO | deapp.services.zoho.mail_client | Retrieved 15 candidate Zoho messages for the requested dates.
+2026-11-29 19:00:29,126 | INFO | deapp.services.zoho.selection | Zoho returned 15 message records for selection.
+2026-11-29 19:00:30,922 | INFO | deapp.services.zoho.mail_client | Retrieved 15 candidate Zoho messages for the requested dates.
+2026-11-29 19:00:30,923 | INFO | deapp.services.zoho.selection | Zoho returned 15 message records for selection.
+2026-11-29 19:00:32,825 | INFO | deapp.services.zoho.mail_client | Retrieved 18 candidate Zoho messages for the requested dates.
+2026-11-29 19:00:32,826 | INFO | deapp.services.zoho.selection | Zoho returned 18 message records for selection.
+2026-11-29 19:00:34,710 | INFO | deapp.services.zoho.mail_client | Retrieved 18 candidate Zoho messages for the requested dates.
+2026-11-29 19:00:34,712 | INFO | deapp.services.zoho.selection | Zoho returned 18 message records for selection.
+2026-11-29 19:00:37,211 | INFO | deapp.services.zoho.mail_client | Retrieved 24 candidate Zoho messages for the requested dates.
+2026-11-29 19:00:37,212 | INFO | deapp.services.zoho.selection | Zoho returned 24 message records for selection.
+2026-11-29 19:00:55,304 | INFO | dropbox | Refreshing access token.
+2026-11-29 19:00:56,406 | INFO | dropbox | Request to files/download
+2026-11-29 19:03:07,940 | INFO | dropbox | Request to files/upload
+2026-11-29 19:03:10,315 | INFO | dropbox | Ratelimit: Retrying in 1.0 seconds.
+2026-11-29 19:03:11,321 | INFO | dropbox | Request to files/upload
+2026-11-29 19:03:12,603 | INFO | dropbox | Ratelimit: Retrying in 1.0 seconds.
+2026-11-29 19:03:13,605 | INFO | dropbox | Request to files/upload
+2026-11-29 19:03:14,538 | INFO | dropbox | Ratelimit: Retrying in 1.0 seconds.
+2026-11-29 19:03:15,540 | INFO | dropbox | Request to files/upload
+2026-11-29 19:03:16,735 | ERROR | __main__ | DEApp stopped with an application error: Dropbox did not return a definite upload result. The remote workbook may have been updated; DEApp will reconcile it before retrying.
+2026-11-29 19:03:16,773 | INFO | __main__ | DEApp stopped.
+2026-11-29 19:04:51,577 | INFO | __main__ | DEApp started.
+2026-11-29 19:04:58,020 | INFO | dropbox | Refreshing access token.
+2026-11-29 19:04:59,581 | INFO | dropbox | Request to files/download
+2026-11-29 19:05:01,480 | WARNING | deapp.application.workflow | Pending Dropbox upload 76038ab88d5c46099829dd0d0482cb58 was not present remotely; retrying its interval.
+2026-11-29 19:05:03,654 | INFO | deapp.services.zoho.authentication | Zoho access token refreshed and cached in memory.
+2026-11-29 19:05:05,362 | INFO | deapp.services.zoho.mail_client | Retrieved 8 candidate Zoho messages for the requested dates.
+2026-11-29 19:05:05,365 | INFO | deapp.services.zoho.selection | Zoho returned 8 message records for selection.
+2026-11-29 19:05:06,333 | INFO | deapp.services.zoho.mail_client | Retrieved 11 candidate Zoho messages for the requested dates.
+2026-11-29 19:05:06,334 | INFO | deapp.services.zoho.selection | Zoho returned 11 message records for selection.
+2026-11-29 19:05:07,504 | INFO | deapp.services.zoho.mail_client | Retrieved 12 candidate Zoho messages for the requested dates.
+2026-11-29 19:05:07,505 | INFO | deapp.services.zoho.selection | Zoho returned 12 message records for selection.
+2026-11-29 19:05:09,335 | INFO | deapp.services.zoho.mail_client | Retrieved 8 candidate Zoho messages for the requested dates.
+2026-11-29 19:05:09,335 | INFO | deapp.services.zoho.selection | Zoho returned 8 message records for selection.
+2026-11-29 19:05:10,199 | INFO | deapp.services.zoho.mail_client | Retrieved 9 candidate Zoho messages for the requested dates.
+2026-11-29 19:05:10,199 | INFO | deapp.services.zoho.selection | Zoho returned 9 message records for selection.
+2026-11-29 19:05:11,190 | INFO | deapp.services.zoho.mail_client | Retrieved 13 candidate Zoho messages for the requested dates.
+2026-11-29 19:05:11,191 | INFO | deapp.services.zoho.selection | Zoho returned 13 message records for selection.
+2026-11-29 19:05:12,731 | INFO | deapp.services.zoho.mail_client | Retrieved 13 candidate Zoho messages for the requested dates.
+2026-11-29 19:05:12,732 | INFO | deapp.services.zoho.selection | Zoho returned 13 message records for selection.
+2026-11-29 19:05:14,671 | INFO | deapp.services.zoho.mail_client | Retrieved 18 candidate Zoho messages for the requested dates.
+2026-11-29 19:05:14,678 | INFO | deapp.services.zoho.selection | Zoho returned 18 message records for selection.
+2026-11-29 19:05:21,170 | INFO | deapp.services.zoho.mail_client | Retrieved 12 candidate Zoho messages for the requested dates.
+2026-11-29 19:05:21,171 | INFO | deapp.services.zoho.selection | Zoho returned 12 message records for selection.
+2026-11-29 19:05:23,723 | INFO | deapp.services.zoho.mail_client | Retrieved 18 candidate Zoho messages for the requested dates.
+2026-11-29 19:05:23,724 | INFO | deapp.services.zoho.selection | Zoho returned 18 message records for selection.
+2026-11-29 19:05:26,274 | INFO | deapp.services.zoho.mail_client | Retrieved 15 candidate Zoho messages for the requested dates.
+2026-11-29 19:05:26,475 | INFO | deapp.services.zoho.selection | Zoho returned 15 message records for selection.
+2026-11-29 19:05:28,701 | INFO | deapp.services.zoho.mail_client | Retrieved 15 candidate Zoho messages for the requested dates.
+2026-11-29 19:05:28,704 | INFO | deapp.services.zoho.selection | Zoho returned 15 message records for selection.
+2026-11-29 19:05:33,718 | INFO | deapp.services.zoho.mail_client | Retrieved 18 candidate Zoho messages for the requested dates.
+2026-11-29 19:05:33,720 | INFO | deapp.services.zoho.selection | Zoho returned 18 message records for selection.
+2026-11-29 19:05:36,724 | INFO | deapp.services.zoho.mail_client | Retrieved 18 candidate Zoho messages for the requested dates.
+2026-11-29 19:05:36,725 | INFO | deapp.services.zoho.selection | Zoho returned 18 message records for selection.
+2026-11-29 19:05:39,613 | INFO | deapp.services.zoho.mail_client | Retrieved 24 candidate Zoho messages for the requested dates.
+2026-11-29 19:05:39,616 | INFO | deapp.services.zoho.selection | Zoho returned 24 message records for selection.
+2026-11-29 19:06:29,594 | INFO | dropbox | Request to files/download
+2026-11-29 19:09:40,235 | INFO | dropbox | Request to files/upload
+2026-11-29 19:09:42,943 | INFO | dropbox | Ratelimit: Retrying in 1.0 seconds.
+2026-11-29 19:09:43,966 | INFO | dropbox | Request to files/upload
+2026-11-29 19:09:45,363 | INFO | dropbox | Ratelimit: Retrying in 1.0 seconds.
+2026-11-29 19:09:46,365 | INFO | dropbox | Request to files/upload
+2026-11-29 19:09:48,022 | INFO | dropbox | Ratelimit: Retrying in 1.0 seconds.
+2026-11-29 19:09:49,024 | INFO | dropbox | Request to files/upload
+2026-11-29 19:09:50,736 | ERROR | __main__ | DEApp stopped with an application error: Dropbox did not return a definite upload result. The remote workbook may have been updated; DEApp will reconcile it before retrying.
+2026-11-29 19:09:50,798 | INFO | __main__ | DEApp stopped.
+2026-11-29 19:12:56,490 | INFO | __main__ | DEApp started.
+2026-11-29 19:13:00,785 | INFO | dropbox | Refreshing access token.
+2026-11-29 19:13:01,936 | INFO | dropbox | Request to files/download
+2026-11-29 19:13:04,208 | WARNING | deapp.application.workflow | Pending Dropbox upload 16f662c8e89348b78e3c33d8f134c4e9 was not present remotely; retrying its interval.
+2026-11-29 19:13:05,242 | INFO | deapp.services.zoho.authentication | Zoho access token refreshed and cached in memory.
+2026-11-29 19:13:06,714 | INFO | deapp.services.zoho.mail_client | Retrieved 8 candidate Zoho messages for the requested dates.
+2026-11-29 19:13:06,715 | INFO | deapp.services.zoho.selection | Zoho returned 8 message records for selection.
+2026-11-29 19:13:07,708 | INFO | deapp.services.zoho.mail_client | Retrieved 11 candidate Zoho messages for the requested dates.
+2026-11-29 19:13:07,708 | INFO | deapp.services.zoho.selection | Zoho returned 11 message records for selection.
+2026-11-29 19:13:08,824 | INFO | deapp.services.zoho.mail_client | Retrieved 12 candidate Zoho messages for the requested dates.
+2026-11-29 19:13:08,825 | INFO | deapp.services.zoho.selection | Zoho returned 12 message records for selection.
+2026-11-29 19:13:10,549 | INFO | deapp.services.zoho.mail_client | Retrieved 8 candidate Zoho messages for the requested dates.
+2026-11-29 19:13:10,550 | INFO | deapp.services.zoho.selection | Zoho returned 8 message records for selection.
+2026-11-29 19:13:11,367 | INFO | deapp.services.zoho.mail_client | Retrieved 9 candidate Zoho messages for the requested dates.
+2026-11-29 19:13:11,368 | INFO | deapp.services.zoho.selection | Zoho returned 9 message records for selection.
+2026-11-29 19:13:12,213 | INFO | deapp.services.zoho.mail_client | Retrieved 13 candidate Zoho messages for the requested dates.
+2026-11-29 19:13:12,214 | INFO | deapp.services.zoho.selection | Zoho returned 13 message records for selection.
+2026-11-29 19:13:13,758 | INFO | deapp.services.zoho.mail_client | Retrieved 13 candidate Zoho messages for the requested dates.
+2026-11-29 19:13:13,759 | INFO | deapp.services.zoho.selection | Zoho returned 13 message records for selection.
+2026-11-29 19:13:15,692 | INFO | deapp.services.zoho.mail_client | Retrieved 18 candidate Zoho messages for the requested dates.
+2026-11-29 19:13:15,692 | INFO | deapp.services.zoho.selection | Zoho returned 18 message records for selection.
+2026-11-29 19:13:17,200 | INFO | deapp.services.zoho.mail_client | Retrieved 12 candidate Zoho messages for the requested dates.
+2026-11-29 19:13:17,201 | INFO | deapp.services.zoho.selection | Zoho returned 12 message records for selection.
+2026-11-29 19:13:18,707 | INFO | deapp.services.zoho.mail_client | Retrieved 18 candidate Zoho messages for the requested dates.
+2026-11-29 19:13:18,707 | INFO | deapp.services.zoho.selection | Zoho returned 18 message records for selection.
+2026-11-29 19:13:20,683 | INFO | deapp.services.zoho.mail_client | Retrieved 15 candidate Zoho messages for the requested dates.
+2026-11-29 19:13:20,684 | INFO | deapp.services.zoho.selection | Zoho returned 15 message records for selection.
+2026-11-29 19:13:22,490 | INFO | deapp.services.zoho.mail_client | Retrieved 15 candidate Zoho messages for the requested dates.
+2026-11-29 19:13:22,491 | INFO | deapp.services.zoho.selection | Zoho returned 15 message records for selection.
+2026-11-29 19:13:24,281 | INFO | deapp.services.zoho.mail_client | Retrieved 18 candidate Zoho messages for the requested dates.
+2026-11-29 19:13:24,282 | INFO | deapp.services.zoho.selection | Zoho returned 18 message records for selection.
+2026-11-29 19:13:26,227 | INFO | deapp.services.zoho.mail_client | Retrieved 18 candidate Zoho messages for the requested dates.
+2026-11-29 19:13:26,228 | INFO | deapp.services.zoho.selection | Zoho returned 18 message records for selection.
+2026-11-29 19:13:28,820 | INFO | deapp.services.zoho.mail_client | Retrieved 24 candidate Zoho messages for the requested dates.
+2026-11-29 19:13:28,821 | INFO | deapp.services.zoho.selection | Zoho returned 24 message records for selection.
+2026-11-29 19:13:39,753 | INFO | dropbox | Request to files/download
+2026-11-29 19:15:39,407 | INFO | dropbox | Request to files/upload
+2026-11-29 19:15:41,977 | INFO | deapp.application.workflow | Uploaded workbook revision 016616e480bbc280000000302e87bd1 after processing 49 messages and 384 records.
+2026-11-29 19:15:42,193 | INFO | __main__ | DEApp completed for 2026-01-14 through 2026-01-28.
+2026-11-29 19:15:42,194 | INFO | __main__ | DEApp stopped successfully.
+2026-11-29 19:28:55,188 | INFO | __main__ | DEApp started.
+2026-11-29 19:29:07,823 | INFO | deapp.services.zoho.authentication | Zoho access token refreshed and cached in memory.
+2026-11-29 19:29:09,246 | INFO | deapp.services.zoho.mail_client | Retrieved 8 candidate Zoho messages for the requested dates.
+2026-11-29 19:29:09,248 | INFO | deapp.services.zoho.selection | Zoho returned 8 message records for selection.
+2026-11-29 19:29:11,989 | INFO | deapp.services.zoho.mail_client | Retrieved 11 candidate Zoho messages for the requested dates.
+2026-11-29 19:29:11,991 | INFO | deapp.services.zoho.selection | Zoho returned 11 message records for selection.
+2026-11-29 19:29:14,676 | INFO | deapp.services.zoho.mail_client | Retrieved 12 candidate Zoho messages for the requested dates.
+2026-11-29 19:29:14,677 | INFO | deapp.services.zoho.selection | Zoho returned 12 message records for selection.
+2026-11-29 19:29:16,623 | INFO | deapp.services.zoho.mail_client | Retrieved 8 candidate Zoho messages for the requested dates.
+2026-11-29 19:29:16,624 | INFO | deapp.services.zoho.selection | Zoho returned 8 message records for selection.
+2026-11-29 19:29:17,378 | INFO | deapp.services.zoho.mail_client | Retrieved 9 candidate Zoho messages for the requested dates.
+2026-11-29 19:29:17,378 | INFO | deapp.services.zoho.selection | Zoho returned 9 message records for selection.
+2026-11-29 19:29:18,201 | INFO | deapp.services.zoho.mail_client | Retrieved 13 candidate Zoho messages for the requested dates.
+2026-11-29 19:29:18,201 | INFO | deapp.services.zoho.selection | Zoho returned 13 message records for selection.
+2026-11-29 19:29:19,720 | INFO | deapp.services.zoho.mail_client | Retrieved 13 candidate Zoho messages for the requested dates.
+2026-11-29 19:29:19,720 | INFO | deapp.services.zoho.selection | Zoho returned 13 message records for selection.
+2026-11-29 19:29:21,585 | INFO | deapp.services.zoho.mail_client | Retrieved 18 candidate Zoho messages for the requested dates.
+2026-11-29 19:29:21,585 | INFO | deapp.services.zoho.selection | Zoho returned 18 message records for selection.
+2026-11-29 19:29:23,170 | INFO | deapp.services.zoho.mail_client | Retrieved 12 candidate Zoho messages for the requested dates.
+2026-11-29 19:29:23,171 | INFO | deapp.services.zoho.selection | Zoho returned 12 message records for selection.
+2026-11-29 19:29:25,021 | INFO | deapp.services.zoho.mail_client | Retrieved 18 candidate Zoho messages for the requested dates.
+2026-11-29 19:29:25,022 | INFO | deapp.services.zoho.selection | Zoho returned 18 message records for selection.
+2026-11-29 19:29:26,945 | INFO | deapp.services.zoho.mail_client | Retrieved 15 candidate Zoho messages for the requested dates.
+2026-11-29 19:29:26,945 | INFO | deapp.services.zoho.selection | Zoho returned 15 message records for selection.
+2026-11-29 19:29:28,732 | INFO | deapp.services.zoho.mail_client | Retrieved 15 candidate Zoho messages for the requested dates.
+2026-11-29 19:29:28,733 | INFO | deapp.services.zoho.selection | Zoho returned 15 message records for selection.
+2026-11-29 19:29:30,676 | INFO | deapp.services.zoho.mail_client | Retrieved 18 candidate Zoho messages for the requested dates.
+2026-11-29 19:29:30,677 | INFO | deapp.services.zoho.selection | Zoho returned 18 message records for selection.
+2026-11-29 19:29:32,662 | INFO | deapp.services.zoho.mail_client | Retrieved 18 candidate Zoho messages for the requested dates.
+2026-11-29 19:29:32,663 | INFO | deapp.services.zoho.selection | Zoho returned 18 message records for selection.
+2026-11-29 19:29:35,070 | INFO | deapp.services.zoho.mail_client | Retrieved 24 candidate Zoho messages for the requested dates.
+2026-11-29 19:29:35,071 | INFO | deapp.services.zoho.selection | Zoho returned 24 message records for selection.
+2026-11-29 19:29:50,972 | INFO | dropbox | Refreshing access token.
+2026-11-29 19:29:52,273 | INFO | dropbox | Request to files/download
+2026-11-29 19:32:06,866 | INFO | dropbox | Request to files/upload
+2026-11-29 19:32:09,369 | INFO | deapp.application.workflow | Uploaded workbook revision 016616e82e4e4250000000302e87bd1 after processing 49 messages and 384 records.
+2026-11-29 19:32:10,319 | INFO | __main__ | DEApp completed for 2026-01-14 through 2026-01-28.
+2026-11-29 19:32:10,320 | INFO | __main__ | DEApp stopped successfully.
+2026-11-29 19:33:36,058 | INFO | __main__ | DEApp started.
+2026-11-29 19:33:48,411 | INFO | deapp.services.zoho.authentication | Zoho access token refreshed and cached in memory.
+2026-11-29 19:33:49,768 | INFO | deapp.services.zoho.mail_client | Retrieved 2 candidate Zoho messages for the requested dates.
+2026-11-29 19:33:49,768 | INFO | deapp.services.zoho.selection | Zoho returned 2 message records for selection.
+2026-11-29 19:33:50,176 | INFO | deapp.services.zoho.mail_client | Retrieved 28 candidate Zoho messages for the requested dates.
+2026-11-29 19:33:50,177 | INFO | deapp.services.zoho.selection | Zoho returned 28 message records for selection.
+2026-11-29 19:33:52,182 | INFO | deapp.services.zoho.mail_client | Retrieved 31 candidate Zoho messages for the requested dates.
+2026-11-29 19:33:52,183 | INFO | deapp.services.zoho.selection | Zoho returned 31 message records for selection.
+2026-11-29 19:33:55,380 | INFO | deapp.services.zoho.mail_client | Retrieved 33 candidate Zoho messages for the requested dates.
+2026-11-29 19:33:55,381 | INFO | deapp.services.zoho.selection | Zoho returned 33 message records for selection.
+2026-11-29 19:33:59,173 | INFO | deapp.services.zoho.mail_client | Retrieved 33 candidate Zoho messages for the requested dates.
+2026-11-29 19:33:59,174 | INFO | deapp.services.zoho.selection | Zoho returned 33 message records for selection.
+2026-11-29 19:34:02,673 | INFO | deapp.services.zoho.mail_client | Retrieved 24 candidate Zoho messages for the requested dates.
+2026-11-29 19:34:02,673 | INFO | deapp.services.zoho.selection | Zoho returned 24 message records for selection.
+2026-11-29 19:34:05,720 | INFO | deapp.services.zoho.mail_client | Retrieved 2 candidate Zoho messages for the requested dates.
+2026-11-29 19:34:05,723 | INFO | deapp.services.zoho.selection | Zoho returned 2 message records for selection.
+2026-11-29 19:34:06,172 | INFO | deapp.services.zoho.mail_client | Retrieved 4 candidate Zoho messages for the requested dates.
+2026-11-29 19:34:06,172 | INFO | deapp.services.zoho.selection | Zoho returned 4 message records for selection.
+2026-11-29 19:34:13,505 | INFO | dropbox | Refreshing access token.
+2026-11-29 19:34:14,408 | INFO | dropbox | Request to files/download
+2026-11-29 19:35:24,311 | INFO | dropbox | Request to files/upload
+2026-11-29 19:35:26,177 | INFO | deapp.application.workflow | Uploaded workbook revision 016616e8ea1d8c10000000302e87bd1 after processing 39 messages and 259 records.
+2026-11-29 19:35:26,227 | INFO | __main__ | DEApp completed for 2026-11-22 through 2026-11-29.
+2026-11-29 19:35:26,228 | INFO | __main__ | DEApp stopped successfully.

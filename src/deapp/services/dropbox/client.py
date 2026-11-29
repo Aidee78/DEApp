@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import logging
 from pathlib import Path
 import os
@@ -17,16 +18,18 @@ from deapp.application.exceptions import (
     ConfigurationError,
     DropboxConflictError,
     DropboxError,
+    DropboxUploadOutcomeUnknown,
 )
 from deapp.config.environment import load_secrets
 from deapp.config.settings import Settings
-from deapp.services.dropbox.models import DropboxSnapshot
+from deapp.services.dropbox.models import DropboxSnapshot, DropboxUploadReceipt
 
 
 DROPBOX_SCOPES = ["files.content.read", "files.content.write"]
 KEYRING_SERVICE = "DEApp"
 KEYRING_USERNAME = "dropbox_refresh_token"
 MAX_SINGLE_UPLOAD_BYTES = 150 * 1024 * 1024
+DROPBOX_HASH_BLOCK_SIZE = 4 * 1024 * 1024
 logger = logging.getLogger(__name__)
 
 
@@ -63,7 +66,9 @@ class DropboxClient:
             oauth2_refresh_token=refresh_token,
             scope=DROPBOX_SCOPES,
             timeout=60,
-            max_retries_on_error=3,
+            # Never let the SDK replay an upload after a possibly lost
+            # response; the durable journal resolves that outcome next run.
+            max_retries_on_error=0,
             max_retries_on_rate_limit=3,
             user_agent="DEApp/0.1.0",
         )
@@ -134,6 +139,7 @@ class DropboxClient:
                 str(staging_path),
                 self._remote_path,
             )
+            # here we check if what was have in our local copy is the same size as what is on dropbox.
             if staging_path.stat().st_size != metadata.size:
                 raise DropboxError(
                     "The downloaded Dropbox workbook has an unexpected size."
@@ -143,8 +149,21 @@ class DropboxClient:
                     "Dropbox did not return a revision for the downloaded workbook."
                 )
 
+            local_hash = dropbox_content_hash(staging_path.read_bytes())
+            remote_hash = getattr(metadata, "content_hash", None)
+            # now we check if the contents of both remote and local copy are actually the same
+            if remote_hash and remote_hash != local_hash:
+                raise DropboxError(
+                    "The downloaded workbook does not match Dropbox's content hash."
+                )
+
+            # atomically replace the destiantion path with the staged file,
+            # replace the file but return the revision and content identities.
             os.replace(staging_path, destination)
-            return DropboxSnapshot(revision=metadata.rev)
+            return DropboxSnapshot(
+                revision=metadata.rev,
+                content_hash=local_hash,
+            )
         except DropboxError:
             raise
         except ApiError as error:
@@ -171,7 +190,9 @@ class DropboxClient:
         self,
         source: Path,
         snapshot: DropboxSnapshot,
-    ) -> str:
+        *,
+        expected_content_hash: str | None = None,
+    ) -> DropboxUploadReceipt:
         """Conditionally replace the remote workbook after caller validation."""
         source = Path(source)
 
@@ -184,6 +205,15 @@ class DropboxClient:
             raise DropboxError(
                 "The workbook exceeds Dropbox's single-upload limit; "
                 "an upload-session implementation is required."
+            )
+
+        candidate_hash = dropbox_content_hash(content)
+        if (
+            expected_content_hash is not None
+            and candidate_hash != expected_content_hash
+        ):
+            raise DropboxError(
+                "The local workbook changed after it was validated."
             )
 
         try:
@@ -202,15 +232,32 @@ class DropboxClient:
                 ) from error
             raise DropboxError("Dropbox workbook upload failed.") from error
         except DropboxException as error:
-            raise DropboxError(
-                "Dropbox workbook upload failed due to an API or network error."
+            raise DropboxUploadOutcomeUnknown(
+                "Dropbox did not return a definite upload result. The remote "
+                "workbook may have been updated; DEApp will reconcile it "
+                "before retrying."
             ) from error
 
         if not metadata.rev:
-            raise DropboxError(
-                "Dropbox did not confirm the uploaded workbook revision."
+            raise DropboxUploadOutcomeUnknown(
+                "Dropbox may have accepted the workbook but returned no "
+                "revision; DEApp will reconcile before retrying."
             )
-        return metadata.rev
+        returned_hash = getattr(metadata, "content_hash", None)
+        if not isinstance(returned_hash, str) or not returned_hash:
+            raise DropboxUploadOutcomeUnknown(
+                "Dropbox returned no content hash for the uploaded workbook; "
+                "DEApp will reconcile before retrying."
+            )
+        if returned_hash != candidate_hash:
+            raise DropboxUploadOutcomeUnknown(
+                "Dropbox returned a content hash different from the uploaded "
+                "workbook; DEApp will reconcile before retrying."
+            )
+        return DropboxUploadReceipt(
+            revision=metadata.rev,
+            content_hash=returned_hash,
+        )
 
     def close(self) -> None:
         """Release the Dropbox SDK's network session."""
@@ -230,3 +277,15 @@ def _is_revision_conflict(error: ApiError) -> bool:
         return upload_error.is_path() and upload_error.get_path().is_conflict()
     except AttributeError:
         return False
+
+
+def dropbox_content_hash(content: bytes) -> str:
+    """Calculate Dropbox's blockwise SHA-256 content hash for workbook bytes."""
+    block_hashes = bytearray()
+    for offset in range(0, len(content), DROPBOX_HASH_BLOCK_SIZE):
+        block_hashes.extend(
+            hashlib.sha256(
+                content[offset : offset + DROPBOX_HASH_BLOCK_SIZE]
+            ).digest()
+        )
+    return hashlib.sha256(block_hashes).hexdigest()

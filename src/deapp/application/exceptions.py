@@ -85,6 +85,10 @@ class DropboxConflictError(DropboxError):
     """Raised when the remote workbook changed after it was downloaded."""
 
 
+class DropboxUploadOutcomeUnknown(DropboxError):
+    """Raised when the upload request may have committed but its reply was lost."""
+
+
 class WorkbookError(ApplicationError):
     """Base for workbook access, modification, and validation failures."""
 

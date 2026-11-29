@@ -494,16 +494,18 @@ Report result and exit
 
 The application lock is introduced and fully hardened in Phase 7. The workflow must integrate with the locking component when it is available; it must not create a competing lock mechanism.
 
+- [ ] For invocations with no explicit `--start-date` or `--end-date`, continue with the next automatic interval in the same invocation after a pending upload is resolved. If the saved interval must be retried because Dropbox still matches the base workbook, finish that retry successfully first. Keep explicit-date invocations from starting an additional interval, and test checkpoint boundaries and retry behavior. This continuation is not implemented yet; see [WORKFLOW_AND_STATE.md](WORKFLOW_AND_STATE.md).
+
 #### 6.2. Define workflow outcomes and failure boundaries
 
-- [ ] Define successful completion criteria.
-- [ ] Define the failure result for each major stage.
-- [ ] Ensure retrieval, parsing, or validation failures prevent workbook upload.
-- [ ] Ensure workbook modification or validation failures prevent upload.
-- [ ] Ensure upload failure does not advance successful execution state.
-- [ ] Ensure successful execution state is written only after upload succeeds.
-- [ ] Ensure temporary files are cleaned up on success and failure.
-- [ ] Ensure useful error context is available to the caller.
+- [x] Define successful completion criteria.
+- [x] Define the failure result for each major stage.
+- [x] Ensure retrieval, parsing, or validation failures prevent workbook upload.
+- [x] Ensure workbook modification or validation failures prevent upload.
+- [x] Ensure upload failure does not advance successful execution state.
+- [x] Ensure successful execution state is written only after upload succeeds.
+- [x] Ensure temporary files are cleaned up on success and failure.
+- [x] Ensure useful error context is available to the caller.
 
 #### 6.3. Enforce the workbook transaction
 
@@ -531,6 +533,12 @@ A failed upload may leave uncertainty about whether the remote service received 
 - [ ] Verify correct processing date ranges.
 - [ ] Verify workbook contents against expected results.
 - [ ] Verify retries do not create unintended duplicate updates.
+
+The UTC timestamp checkpoint schema, WAT date-boundary conversion, legacy
+date-only compatibility behavior, and pending-upload reconciliation are
+described in [WORKFLOW_AND_STATE.md](WORKFLOW_AND_STATE.md). The workflow does
+not acquire the Phase 7 application lock yet. Phase 6 acceptance remains open
+until its integration checks pass and the lock is integrated.
 
 ### Acceptance criteria
 

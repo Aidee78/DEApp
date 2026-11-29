@@ -43,18 +43,28 @@ Task Scheduler account.
 
 ## Transfer safeguards
 
-`download_workbook()` writes to a staging file, verifies its size against the
-Dropbox metadata, then atomically installs the local copy. It returns the
-Dropbox revision captured at download time. The application workflow must call
-`WorkbookService.validate()` before `upload_workbook()`.
+`download_workbook()` writes to a staging file, verifies its size and Dropbox
+content hash, then atomically installs the local copy. It returns the Dropbox
+revision and content hash captured at download time. The production workflow
+validates the local workbook before and after Excel updates.
 
 The upload uses Dropbox `WriteMode.update` with that captured revision,
 `autorename=False`, and `strict_conflict=True`. If another user or process
 changed or removed the remote file, upload fails with `DropboxConflictError`;
-DEApp must not retry with unconditional overwrite or advance execution state.
+DEApp does not retry with unconditional overwrite. Before upload, the workflow
+durably records the interval, base revision/hash, and validated candidate hash.
+The SDK returns `FileMetadata` (including the new revision and content hash)
+for a confirmed upload. It does not expose an HTTP status code as the success
+contract. If the network fails without a definite response, DEApp leaves the
+pending record and checks the remote workbook on the next run before deciding
+whether to commit the cutoff, retry the saved interval, or stop for manual
+reconciliation. DEApp disables the SDK's automatic 5xx retries so a lost
+upload response is not replayed behind the journal's back; rate-limit retries
+remain enabled. See the [workflow and state guide](WORKFLOW_AND_STATE.md).
 The SDK's single-request upload is limited to 150 MiB; larger workbooks require
 an upload-session implementation, which is not included yet.
 
-The Dropbox client is an injectable workflow dependency. The CLI runner does
-not yet construct a complete production workflow; email identification and
-workbook validation remain separate unfinished project work.
+The command-line runner constructs the production workflow using the configured
+production workbook path. Live integration verification remains outstanding.
+Do not point an integration run at the production workbook; use
+`tests/integration/run_dropbox_test.py` and a separately configured test path.

@@ -284,13 +284,13 @@ def run() -> int:
             validate_local_workbook(local_workbook)
 
             # The Dropbox client rejects the upload if the remote revision changed.
-            uploaded_revision = dropbox.upload_workbook(
+            upload_receipt = dropbox.upload_workbook(
                 local_workbook,
                 snapshot,
             )
 
     print("Dropbox test workbook updated successfully.")
-    print(f"Uploaded revision: {uploaded_revision}")
+    print(f"Uploaded revision: {upload_receipt.revision}")
     print("The test runner did not update DEApp's successful-run state.")
     return 0
 

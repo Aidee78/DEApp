@@ -712,12 +712,17 @@ def to_resolve_product(
 def to_batch_number(
     value: str | None
 ) -> FlaggedValue:
-    if not isinstance(value, str):
-        return FlaggedValue(None, 2)
-
     value = value.strip()
     if not value:
         return FlaggedValue(None, 1)
+
+    value = to_valid_string(value)
+    if not value:
+        return FlaggedValue(None, 1)
+
+    if any(character.isspace() for character in value):
+        return FlaggedValue(value, 2)
+
     try:
         int(value)
         return FlaggedValue(value, 0)
@@ -726,10 +731,6 @@ def to_batch_number(
         if digits:
             return FlaggedValue(value, 0)
 
-    value = to_valid_string(value)
-    if not value:
-        return FlaggedValue(None, 1)
-     
     return FlaggedValue(None, 2)
 
 def to_extract_kg_quantity(value: str | None) -> FlaggedValue:

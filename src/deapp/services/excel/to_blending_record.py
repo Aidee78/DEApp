@@ -26,7 +26,7 @@ def get_blending_records_from_processing_report(processing_reports: list[ReportE
         
                     records.append(
                         BlendingRecord(
-                            date=utils.to_datetime(report.report_date),
+                            date=utils.to_datetime(report.report_date, report.received_at, shift.value),
                             line=utils.to_production_line(
                                 extracted_data.production_line,
                             ),
@@ -94,7 +94,7 @@ def get_blending_records_from_ipqc_report(
     
                     records.append(
                         BlendingRecord(
-                            date=utils.to_datetime(report.report_date),
+                            date=utils.to_datetime(report.report_date, report.received_at, shift.value),
                             line=utils.to_production_line(
                                 extracted_data.production_line,
                             ),

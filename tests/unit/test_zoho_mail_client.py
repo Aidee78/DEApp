@@ -1,6 +1,7 @@
 """Unit tests for the Zoho Mail API client."""
 
 from datetime import date
+import logging
 from unittest.mock import Mock
 
 import pytest
@@ -106,3 +107,23 @@ def test_search_messages_rejects_invalid_date_range() -> None:
             date(2026, 11, 11),
             date(2026, 11, 10),
         )
+
+
+def test_failed_http_response_logs_status_code(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """A non-successful Zoho response logs its HTTP status before raising."""
+    session = Mock()
+    session.request.return_value = mock_response(
+        {"error": "forbidden"},
+        status_code=403,
+        ok=False,
+    )
+    client = make_client(session)
+
+    with caplog.at_level(logging.ERROR, logger="deapp.services.zoho.mail_client"):
+        with pytest.raises(ZohoMailError) as error:
+            client._request_json("GET", "https://mail.zoho.com/api/accounts")
+
+    assert "http_status=403" in caplog.text
+    assert error.value.http_status_code == 403

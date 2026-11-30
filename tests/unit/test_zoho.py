@@ -1,6 +1,7 @@
 """Unit tests for Zoho OAuth and subject-based selection."""
 
 from datetime import date
+import logging
 from unittest.mock import Mock, patch
 
 import pytest
@@ -99,7 +100,9 @@ def test_refresh_token_is_used_to_obtain_access_token() -> None:
     )
 
 
-def test_failed_refresh_raises_without_retrying() -> None:
+def test_failed_refresh_raises_without_retrying(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
     session = Mock()
     session.post.return_value = mock_response(
         {"error": "invalid_code"},
@@ -111,13 +114,19 @@ def test_failed_refresh_raises_without_retrying() -> None:
         session=session,
     )
 
-    with pytest.raises(ZohoAuthenticationError):
-        auth.get_access_token()
+    with caplog.at_level(
+        logging.ERROR,
+        logger="deapp.services.zoho.authentication",
+    ):
+        with pytest.raises(ZohoAuthenticationError) as error:
+            auth.get_access_token()
 
     session.post.assert_called_once()
     assert session.post.call_args.kwargs["data"]["grant_type"] == (
         "refresh_token"
     )
+    assert error.value.http_status_code == 400
+    assert "http_status=400" in caplog.text
 
 
 def test_access_token_requires_authorization() -> None:

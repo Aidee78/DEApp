@@ -9,6 +9,7 @@ import math
 import re
 
 from deapp.application.exceptions import SelectionError
+from deapp.logging.logger import log_function_call
 from deapp.services.zoho.mail_client import ZohoMailClient
 from deapp.services.zoho.models import ZohoMessage
 
@@ -87,6 +88,7 @@ FUZZY_SIGNALS_BY_TYPE: dict[str, tuple[FuzzySignal, ...]] = {
 _SIGNAL_MATCH_FLOOR = 0.72
 
 
+@log_function_call
 def get_daily_messages_by_subject(
     mail_client: ZohoMailClient,
     account_id: str,

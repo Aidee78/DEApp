@@ -8,6 +8,7 @@ from pathlib import Path
 from tempfile import NamedTemporaryFile
 
 from deapp.application.exceptions import StateError
+from deapp.logging.logger import log_function_call
 
 
 UTC = timezone.utc
@@ -38,6 +39,7 @@ class ExecutionState:
     pending_upload: PendingUpload | None = None
 
 
+@log_function_call
 def read_execution_state(
     state_file: Path,
     *,
@@ -116,6 +118,7 @@ def read_execution_state(
     return ExecutionState(cutoff, pending)
 
 
+@log_function_call
 def write_execution_state(
     state_file: Path,
     state: ExecutionState,

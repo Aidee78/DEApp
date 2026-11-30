@@ -9,6 +9,7 @@ from pathlib import Path
 import requests
 
 from deapp.application.exceptions import ConfigurationError, WorkflowError
+from deapp.logging.logger import log_function_call
 from deapp.cli.arguments import parse_arguments
 from deapp.config import Settings, load_settings
 from deapp.config.environment import (
@@ -42,6 +43,7 @@ logger = logging.getLogger(__name__)
 UTC = timezone.utc
 
 
+@log_function_call
 def prepare_execution(
     argv: Sequence[str] | None = None,
     *,
@@ -71,6 +73,7 @@ def prepare_execution(
     )
 
 
+@log_function_call
 def _run_live_interval(
     interval: CutoffInterval,
     state: ExecutionState,
@@ -83,13 +86,18 @@ def _run_live_interval(
         interval.start_utc.astimezone(UTC).isoformat(),
         interval.end_utc.astimezone(UTC).isoformat(),
     )
+    logger.info("Loading Zoho OAuth settings.")
     oauth_settings = load_zoho_oauth_settings()
     if not oauth_settings.refresh_token:
+        logger.error(
+            "Cannot start live interval: Zoho refresh token is not configured."
+        )
         raise ConfigurationError(
             "Zoho authorization is missing; run scripts/authorize_zoho.py."
         )
 
     with requests.Session() as session:
+        logger.info("Creating authenticated Zoho Mail client.")
         authenticator = ZohoAuthenticator(oauth_settings, session=session)
         mail_client = ZohoMailClient(
             authenticator=authenticator,
@@ -97,7 +105,9 @@ def _run_live_interval(
             session=session,
             timeout_seconds=oauth_settings.timeout_seconds,
         )
+        logger.info("Resolving Zoho Mail account for the configured user.")
         account_id = mail_client.get_account_id()
+        logger.info("Zoho Mail account resolved; starting workflow transaction.")
 
         result = run_workflow(
             interval,
@@ -110,6 +120,10 @@ def _run_live_interval(
             ),
         )
         if isinstance(result, PendingUploadDiscarded):
+            logger.error(
+                "Pending-upload recovery returned a discard during a new live "
+                "interval; refusing to continue."
+            )
             raise WorkflowError(
                 "A pending upload was unexpectedly discarded while processing "
                 "a new interval. Resolve pending state before starting work."
@@ -117,6 +131,7 @@ def _run_live_interval(
         return result
 
 
+@log_function_call
 def run_application(
     argv: Sequence[str] | None = None,
 ) -> RunResult | PendingUploadDiscarded:
@@ -126,13 +141,23 @@ def run_application(
     is acquired before reading execution state and remains held through any
     pending-upload recovery, workbook upload, and checkpoint update.
     """
+    logger.info("Parsing command-line processing date arguments.")
     arguments = parse_arguments(argv)
+    logger.info(
+        "Command-line arguments accepted: start_date=%s end_date=%s.",
+        arguments.start_date.isoformat() if arguments.start_date else "automatic",
+        arguments.end_date.isoformat() if arguments.end_date else "automatic",
+    )
+    logger.info("Loading runtime application settings.")
     settings = load_settings()
     lock_file = Path(settings.state_file).parent / "deapp.lock"
+    logger.info("Acquiring single-instance application lock: path=%s.", lock_file)
     with ApplicationLock(lock_file):
+        logger.info("Application lock acquired; entering locked execution flow.")
         return _run_application_locked(arguments, settings)
 
 
+@log_function_call
 def _run_application_locked(
     arguments: argparse.Namespace,
     settings: Settings,
@@ -143,6 +168,7 @@ def _run_application_locked(
     )
     run_cutoff_utc = datetime.now(UTC)
 
+    logger.info("Reading persisted execution state: path=%s.", settings.state_file)
     state = read_execution_state(
         settings.state_file,
         ignore_legacy_test_date=arguments.start_date is not None,
@@ -161,6 +187,7 @@ def _run_application_locked(
         Path(settings.state_file),
     )
 
+    logger.info("Creating Dropbox client and opening its managed session.")
     with DropboxClient.from_settings(settings) as dropbox:
         previous_result: RunResult | None = None
         discarded_result: PendingUploadDiscarded | None = None
@@ -309,6 +336,7 @@ def _run_application_locked(
             )
             return result
 
+        logger.info("Resolving requested or automatic processing cutoff interval.")
         interval = resolve_cutoff_interval(
             start_date=arguments.start_date,
             end_date=arguments.end_date,

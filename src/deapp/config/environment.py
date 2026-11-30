@@ -10,6 +10,7 @@ from keyring.errors import KeyringError
 
 from deapp.application.exceptions import ConfigurationError
 from deapp.config.secret_store import load_environment
+from deapp.logging.logger import log_function_call
 from deapp.services.zoho.authentication import (
     KEYRING_SERVICE,
     ZOHO_CLIENT_SECRET_CREDENTIAL,
@@ -35,6 +36,7 @@ def _environment(
     return os.environ
 
 
+@log_function_call
 def load_secrets(
     required_names: tuple[str, ...],
     environ: Mapping[str, str] | None = None,
@@ -55,6 +57,7 @@ def load_secrets(
     return {name: source[name].strip() for name in required_names}
 
 
+@log_function_call
 def load_zoho_oauth_settings(
     environ: Mapping[str, str] | None = None,
 ) -> ZohoOAuthSettings:
@@ -119,6 +122,7 @@ def load_zoho_oauth_settings(
     )
 
 
+@log_function_call
 def load_zoho_mail_api_base(
     environ: Mapping[str, str] | None = None,
 ) -> str:

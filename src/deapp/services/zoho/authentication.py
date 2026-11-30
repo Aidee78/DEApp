@@ -11,6 +11,7 @@ from keyring.errors import KeyringError
 import requests
 
 from deapp.application.exceptions import InputError, ZohoAuthenticationError
+from deapp.logging.logger import log_function_call
 
 
 logger = logging.getLogger(__name__)
@@ -79,6 +80,7 @@ class ZohoAuthenticator:
         self._access_token: str | None = None
         self._expires_at: float | None = None
 
+    @log_function_call
     def get_access_token(self) -> str:
         """Return a cached access token or obtain one using the refresh token."""
         if (
@@ -215,21 +217,36 @@ class ZohoAuthenticator:
             ) from exc
 
         if not response.ok:
+            logger.error(
+                "Zoho OAuth request failed: http_status=%d.",
+                response.status_code,
+            )
             raise ZohoAuthenticationError(
                 "Zoho OAuth request failed with HTTP status "
-                f"{response.status_code}."
+                f"{response.status_code}.",
+                http_status_code=response.status_code,
             )
 
         try:
             data = response.json()
         except ValueError as exc:
+            logger.error(
+                "Zoho OAuth returned invalid JSON: http_status=%d.",
+                response.status_code,
+            )
             raise ZohoAuthenticationError(
-                "Zoho OAuth returned invalid JSON."
+                "Zoho OAuth returned invalid JSON.",
+                http_status_code=response.status_code,
             ) from exc
 
         if not isinstance(data, dict):
+            logger.error(
+                "Zoho OAuth returned an unexpected response: http_status=%d.",
+                response.status_code,
+            )
             raise ZohoAuthenticationError(
-                "Zoho OAuth returned an unexpected response."
+                "Zoho OAuth returned an unexpected response.",
+                http_status_code=response.status_code,
             )
 
         return data

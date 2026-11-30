@@ -1,4 +1,4 @@
-from datetime import datetime, time
+from datetime import datetime, time, timedelta
 import re
 from collections.abc import Sequence, Mapping
 from difflib import SequenceMatcher
@@ -11,18 +11,19 @@ from deapp.models.excel.field import FlaggedValue
 from deapp.models.extracted_data import ExtractedData, ProductionActivity
 
 
-PRODUCTION_LINES = [
-    "Dry Syrup",
-    "Capsule",
-    "Tablet"
-]
-
 _LAGOS_TIMEZONE = ZoneInfo("Africa/Lagos")
 _DAY_SHIFT_WINDOW_START = time(16, 0)
 _DAY_SHIFT_WINDOW_END = time(22, 0)
 _NIGHT_SHIFT_WINDOW_START = time(4, 0)
 _NIGHT_SHIFT_WINDOW_END = time(10, 0)
 _T = TypeVar("_T")
+
+
+PRODUCTION_LINES = [
+    "Dry Syrup",
+    "Capsule",
+    "Tablet"
+]
 
 PRODUCTS = { 
     "05" : "ASTAMENTIN 60ML",
@@ -54,6 +55,28 @@ PRODUCT_PIECES_PER_CARTON ={
     "16" : 200,
     "17" : 200,
 }
+
+
+def configure_reference_data(
+    *,
+    production_lines: list[str],
+    products: dict[str, str],
+    machine_by_line: dict[str, str],
+    product_pieces_per_carton: dict[str, int],
+) -> None:
+    """Replace workbook-backed lookup values without replacing their containers.
+
+    Some conversion helpers and callers import these dictionaries directly.
+    Updating them in place keeps those existing references connected to the
+    values loaded from the current workbook.
+    """
+    PRODUCTION_LINES[:] = production_lines
+    PRODUCTS.clear()
+    PRODUCTS.update(products)
+    MACHINE_BY_LINE.clear()
+    MACHINE_BY_LINE.update(machine_by_line)
+    PRODUCT_PIECES_PER_CARTON.clear()
+    PRODUCT_PIECES_PER_CARTON.update(product_pieces_per_carton)
 
 def to_blistering_machine(
     extracted_data: ExtractedData,
@@ -488,22 +511,24 @@ def to_coarse_powder(
 
     return FlaggedValue(None, 2), FlaggedValue(None, 2)
 
-def to_datetime(value: str | None) -> FlaggedValue:
+def to_datetime(value: str | None, received_at: datetime, shift: str | None) -> FlaggedValue:
     """Convert an ISO date or datetime string; return None if empty or invalid."""
-    if not isinstance(value, str):
-        # The value was not a string, it is not even parseable
-        return FlaggedValue(None, 2)
-
-    if not value.strip():
-        # It was a string but empty
-        return FlaggedValue(None, 1)
+    value = to_valid_string(value)
 
     try:
         # It was a string, was parseable and valid
-        return FlaggedValue(datetime.fromisoformat(value.strip()),0)
+        return FlaggedValue(datetime.fromisoformat(value),0)
     except ValueError:
         # It was a string, but was not parseable
-        return FlaggedValue(None, 2)
+        if shift:
+            if shift.casefold() == "Day".casefold():
+                return FlaggedValue(received_at, 2)
+            else:
+            
+                previous_day = received_at - timedelta(days=1)
+                return FlaggedValue(previous_day, 2)
+
+    return FlaggedValue(None, 2)
 
 
 def to_shift(

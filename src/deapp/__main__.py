@@ -7,7 +7,11 @@ from datetime import datetime, timezone
 
 from deapp.application.exceptions import ApplicationError
 from deapp.config.settings import load_settings
-from deapp.logging.logger import log_unexpected_exception, setup_logging
+from deapp.logging.logger import (
+    log_exception_context,
+    log_unexpected_exception,
+    setup_logging,
+)
 
 
 logger = logging.getLogger(__name__)
@@ -24,11 +28,23 @@ def main() -> int:
         )
         return 1
 
+    logger.info("Application entry point invoked; default logging is active.")
     try:
+        logger.info("Loading application settings.")
         settings = load_settings()
+        logger.info(
+            "Application settings loaded: app_name=%s log_level=%s "
+            "state_file=%s log_file=%s.",
+            settings.app_name,
+            settings.log_level,
+            settings.state_file,
+            settings.log_file,
+        )
+        logger.info("Applying configured logging destination and level.")
         setup_logging(settings.log_file, settings.log_level)
     except ApplicationError as error:
         logger.error("DEApp startup failed: %s", error)
+        log_exception_context(logger, "startup configuration", error)
         return 1
     except Exception as error:
         log_unexpected_exception(logger, error)
@@ -38,12 +54,15 @@ def main() -> int:
 
     try:
         # Import at runtime so startup failures reach the same error boundary.
+        logger.info("Loading application runner and workflow components.")
         from deapp.application.runner import run_application
         from deapp.application.workflow import PendingUploadDiscarded
 
+        logger.info("Invoking the application runner.")
         result = run_application()
     except ApplicationError as error:
         logger.error("DEApp stopped with an application error: %s", error)
+        log_exception_context(logger, "application execution", error)
         logger.info("DEApp stopped.")
         return 1
     except Exception as error:

@@ -31,7 +31,7 @@ def get_blistering_records_from_ipqc_report(
         
                     records.append(
                         BlisteringRecord(
-                            date=utils.to_datetime(report.report_date),
+                            date=utils.to_datetime(report.report_date, report.received_at, shift.value),
                             machine=utils.to_blistering_machine(
                                 extracted_data, activity
                             ),

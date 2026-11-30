@@ -66,7 +66,16 @@ class IntegrationError(ApplicationError, RuntimeError):
 
 
 class ZohoError(IntegrationError):
-    """Base for Zoho integration failures."""
+    """Base for Zoho failures, retaining an HTTP status when one was received."""
+
+    def __init__(
+        self,
+        message: str,
+        *,
+        http_status_code: int | None = None,
+    ) -> None:
+        self.http_status_code = http_status_code
+        super().__init__(message)
 
 
 class ZohoAuthenticationError(ZohoError):

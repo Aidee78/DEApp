@@ -3,6 +3,7 @@
 import argparse
 from collections.abc import Sequence
 
+from deapp.logging.logger import log_function_call
 from deapp.utils.dates import parse_iso_date
 
 
@@ -27,6 +28,7 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
+@log_function_call
 def parse_arguments(
     argv: Sequence[str] | None = None,
 ) -> argparse.Namespace:

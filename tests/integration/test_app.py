@@ -15,6 +15,7 @@ from deapp.config.secret_store import load_environment
 from deapp.models.extracted_data import ReportExtractedData
 from deapp.parsers.report_parser import parse_production_activities
 from deapp.services.excel.converter import Converter
+from deapp.services.excel.reference_data import load_reference_data
 from deapp.services.excel_writer.writer import ExcelManager
 from deapp.services.zoho.authentication import ZohoAuthenticator
 from deapp.services.zoho.mail_client import ZohoMailClient
@@ -48,6 +49,7 @@ RECORD_WRITERS = (
 
 """Retrieve Zoho reports, convert every record family, and write them."""
 load_environment()
+load_reference_data(ROOT_WORKBOOK)
 
 settings = load_zoho_oauth_settings()
 if not settings.refresh_token:

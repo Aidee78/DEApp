@@ -31,7 +31,7 @@ def get_filling_records_from_ipqc_report(
         
                     records.append(
                         FillingRecord(
-                            date=utils.to_datetime(report.report_date),
+                            date=utils.to_datetime(report.report_date, report.received_at, shift.value),
                             line=utils.to_filling_production_line(
                                 extracted_data, activity
                             ),

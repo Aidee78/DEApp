@@ -49,13 +49,16 @@ first successful production upload then writes the UTC timestamp schema above.
 
 The production workflow performs these steps in order:
 
-1. Resolve the UTC interval and retrieve subject-matched Zoho messages for the
-   WAT dates touched by it.
-2. Filter messages by their exact UTC received timestamps, parse their content,
-   and convert the reports to workbook records.
-3. Download the configured production workbook to a temporary local directory.
-4. Validate the downloaded workbook, update it with Excel, close Excel, and
-   validate the saved workbook again.
+1. Resolve the UTC interval and download the configured production workbook to
+   a temporary local directory.
+2. Validate the downloaded workbook and load the four required reference
+   tables from its `DATA VALIDATION` sheet. If any table is missing or invalid,
+   stop before retrieving Zoho messages.
+3. Retrieve subject-matched Zoho messages for the WAT dates touched by the
+   interval. Filter by their exact UTC received timestamps, parse their
+   content, and convert the reports using the loaded workbook reference data.
+4. Update the same local workbook with Excel, close Excel, and validate the
+   saved workbook again.
 5. Calculate the candidate file's Dropbox content hash and persist a pending
    upload record.
 6. Upload using Dropbox `WriteMode.update` with the downloaded revision.
@@ -129,12 +132,12 @@ pending-upload recovery. Email bodies, credentials, and tokens are not logged.
 
 ## Operational boundary
 
-The Phase 6 workflow is implemented but has not been integration-verified as
-part of this change. The production runner now acquires a Windows application
-lock before reading execution state and holds it through pending-upload
-recovery, Dropbox workbook processing, and checkpoint updates. Do not schedule
-unattended production execution until the workflow and concurrent-run behavior
-have been verified.
+The Phase 6 workflow has been completed and tested. The production runner
+acquires a Windows application lock before reading execution state and holds it
+through pending-upload recovery, Dropbox workbook processing, and checkpoint
+updates. Concurrent-run verification remains part of Phase 7 acceptance; do
+not schedule unattended production execution until that verification and the
+remaining Phase 7 production-readiness checks are complete.
 
 ## Single-instance application lock
 

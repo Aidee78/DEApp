@@ -4,13 +4,17 @@ import logging
 from logging.handlers import RotatingFileHandler
 from collections.abc import Iterator
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
+from dropbox.exceptions import ApiError
+import requests
 
 from deapp.application.exceptions import LoggingError
 from deapp.logging.logger import (
     LOG_BACKUP_COUNT,
     MAX_LOG_BYTES,
+    log_exception_context,
     log_unexpected_exception,
     setup_logging,
 )
@@ -84,3 +88,55 @@ def test_unexpected_error_logging_omits_arbitrary_exception_text(
     assert "RuntimeError" in caplog.text
     assert "Failure location" in caplog.text
     assert "private response payload" not in caplog.text
+
+
+def test_exception_context_logs_http_status_from_chained_response(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """A wrapped HTTP response retains its status in centralized diagnostics."""
+    logger = logging.getLogger("deapp.logging.test.http_status")
+    response_error = requests.HTTPError(
+        "private response body",
+        response=SimpleNamespace(status_code=503),
+    )
+
+    try:
+        try:
+            raise response_error
+        except requests.HTTPError as error:
+            raise RuntimeError("safe wrapper") from error
+    except RuntimeError as error:
+        log_exception_context(logger, "test HTTP request", error)
+
+    assert "http_status=503" in caplog.text
+    assert "private response body" not in caplog.text
+
+
+def test_exception_context_marks_missing_http_status_as_unavailable(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """A reset before an HTTP response is explicit in the log output."""
+    logger = logging.getLogger("deapp.logging.test.transport_error")
+
+    try:
+        raise ConnectionResetError("peer reset")
+    except ConnectionResetError as error:
+        log_exception_context(logger, "test HTTP request", error)
+
+    assert "http_status=unavailable" in caplog.text
+    assert "peer reset" not in caplog.text
+
+
+def test_exception_context_recognizes_dropbox_route_error_status(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """Dropbox's route API errors are logged with their HTTP 409 status."""
+    logger = logging.getLogger("deapp.logging.test.dropbox_error")
+    error = ApiError("request-id", object(), None, None)
+
+    try:
+        raise error
+    except ApiError as caught_error:
+        log_exception_context(logger, "Dropbox request", caught_error)
+
+    assert "http_status=409" in caplog.text

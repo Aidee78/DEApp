@@ -13,6 +13,7 @@ from deapp.application.exceptions import (
     InputError,
     ZohoMailError,
 )
+from deapp.logging.logger import log_function_call
 from deapp.services.zoho.authentication import (
     ZohoAuthenticationError,
     ZohoAuthenticator,
@@ -50,6 +51,7 @@ class ZohoMailClient:
         self._max_attempts = max_attempts
         self._retry_delay_seconds = retry_delay_seconds
 
+    @log_function_call
     def get_account_id(
         self,
         preferred_account_id: str | None = None,
@@ -98,6 +100,7 @@ class ZohoMailClient:
 
         return str(account_id)
 
+    @log_function_call
     def search_messages(
         self,
         account_id: str,
@@ -176,6 +179,7 @@ class ZohoMailClient:
         )
         return messages
 
+    @log_function_call
     def get_message(
         self,
         account_id: str,
@@ -271,7 +275,7 @@ class ZohoMailClient:
                     if attempt < self._max_attempts:
                         logger.warning(
                             "Zoho API returned a retryable HTTP status: "
-                            "status=%d attempt=%d/%d.",
+                            "http_status=%d attempt=%d/%d.",
                             response.status_code,
                             attempt,
                             self._max_attempts,
@@ -280,29 +284,57 @@ class ZohoMailClient:
                         continue
 
                 if not response.ok:
+                    logger.error(
+                        "Zoho Mail API request failed: method=%s http_status=%d.",
+                        method,
+                        response.status_code,
+                    )
                     raise ZohoMailError(
                         "Zoho Mail API request failed with HTTP status "
-                        f"{response.status_code}."
+                        f"{response.status_code}.",
+                        http_status_code=response.status_code,
                     )
 
                 try:
                     payload = response.json()
                 except ValueError as exc:
+                    logger.error(
+                        "Zoho Mail returned invalid JSON: method=%s "
+                        "http_status=%d.",
+                        method,
+                        response.status_code,
+                    )
                     raise ZohoMailError(
-                        "Zoho Mail returned invalid JSON."
+                        "Zoho Mail returned invalid JSON.",
+                        http_status_code=response.status_code,
                     ) from exc
 
                 if not isinstance(payload, dict):
+                    logger.error(
+                        "Zoho Mail returned an unexpected response: method=%s "
+                        "http_status=%d.",
+                        method,
+                        response.status_code,
+                    )
                     raise ZohoMailError(
-                        "Zoho Mail returned an unexpected response."
+                        "Zoho Mail returned an unexpected response.",
+                        http_status_code=response.status_code,
                     )
 
                 status = payload.get("status")
                 if isinstance(status, dict):
                     code = status.get("code")
                     if code is not None and str(code) != "200":
+                        logger.error(
+                            "Zoho Mail reported an unsuccessful API response: "
+                            "method=%s http_status=%d api_status_code=%s.",
+                            method,
+                            response.status_code,
+                            code,
+                        )
                         raise ZohoMailError(
-                            "Zoho Mail reported an unsuccessful API response."
+                            "Zoho Mail reported an unsuccessful API response.",
+                            http_status_code=response.status_code,
                         )
 
                 return payload

@@ -32,7 +32,7 @@ def get_overprinting_records_from_packaging_report(
         
                     records.append(
                         OverprintingRecord(
-                            date=utils.to_datetime(report.report_date),
+                            date=utils.to_datetime(report.report_date, report.received_at, shift.value),
                             line=utils.to_production_line(
                                 extracted_data.production_line
                             ),
@@ -105,7 +105,7 @@ def get_overprinting_records_from_store_packaging_report(
         
                     records.append(
                         OverprintingRecord(
-                            date=utils.to_datetime(report.report_date),
+                            date=utils.to_datetime(report.report_date, report.received_at, shift.value),
                             line=utils.to_production_line(
                                 extracted_data.production_line
                             ),

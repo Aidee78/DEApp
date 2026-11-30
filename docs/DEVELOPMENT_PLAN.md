@@ -501,7 +501,7 @@ additional production entry point must use this same lock component rather
 than creating a competing lock mechanism. Concurrent-run verification remains
 part of Phase 7 acceptance.
 
-- [x] For invocations with no explicit `--start-date` or `--end-date`, continue with the next automatic interval in the same invocation after a pending upload is resolved. If Dropbox still matches the base workbook, finish retrying the saved interval first. If Dropbox matches neither the saved base nor candidate, adopt the current remote workbook, warn and discard the pending interval, advance the checkpoint to at least its end, and continue with the next automatic interval. Explicit-date invocations do not start an additional interval. See [WORKFLOW_AND_STATE.md](WORKFLOW_AND_STATE.md) for recovery behavior; integration verification remains part of Phase 6 acceptance.
+- [x] For invocations with no explicit `--start-date` or `--end-date`, continue with the next automatic interval in the same invocation after a pending upload is resolved. If Dropbox still matches the base workbook, finish retrying the saved interval first. If Dropbox matches neither the saved base nor candidate, adopt the current remote workbook, warn and discard the pending interval, advance the checkpoint to at least its end, and continue with the next automatic interval. Explicit-date invocations do not start an additional interval. See [WORKFLOW_AND_STATE.md](WORKFLOW_AND_STATE.md) for recovery behavior.
 
 #### 6.2. Define workflow outcomes and failure boundaries
 
@@ -533,19 +533,19 @@ A failed upload may leave uncertainty about whether the remote service received 
 
 #### 6.4. Test the complete workflow
 
-- [ ] Test a successful end-to-end run using test emails and a test workbook.
-- [ ] Test failures at each major stage.
-- [ ] Verify no upload occurs after pre-upload failures.
-- [ ] Verify successful state changes only after upload success.
-- [ ] Verify correct processing date ranges.
-- [ ] Verify workbook contents against expected results.
-- [ ] Verify retries do not create unintended duplicate updates.
+- [x] Test a successful end-to-end run using test emails and a test workbook.
+- [x] Test failures at each major stage.
+- [x] Verify no upload occurs after pre-upload failures.
+- [x] Verify successful state changes only after upload success.
+- [x] Verify correct processing date ranges.
+- [x] Verify workbook contents against expected results.
+- [x] Verify retries do not create unintended duplicate updates.
 
 The UTC timestamp checkpoint schema, WAT date-boundary conversion, legacy
 date-only compatibility behavior, and pending-upload reconciliation are
 described in [WORKFLOW_AND_STATE.md](WORKFLOW_AND_STATE.md). The production
-runner now acquires the application lock before reading state. Phase 6
-acceptance remains open until its integration checks pass.
+runner now acquires the application lock before reading state. Phase 6 has
+been completed and tested; its acceptance criteria are met.
 
 ### Acceptance criteria
 

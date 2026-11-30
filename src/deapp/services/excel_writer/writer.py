@@ -4,6 +4,7 @@ from types import TracebackType
 
 import xlwings as xw
 from deapp.application.exceptions import ExcelWriteError
+from deapp.logging.logger import log_exception_context
 from deapp.models.excel import (
     blending,
     blistering,
@@ -41,10 +42,12 @@ class ExcelManager:
         self._owns_workbook = False
         self._save = True
 
+        logger.info("Preparing Excel automation for local workbook: path=%s.", self.wb_path)
         # Save and close matching workbooks already open in Excel.
         for app in list(xw.apps):
             for workbook in list(app.books):
                 if Path(workbook.fullname).resolve() == self.wb_path:
+                    logger.info("Reusing Excel instance with the target workbook already open.")
                     self.excel_app = app
 
                     workbook.save()
@@ -53,12 +56,20 @@ class ExcelManager:
         # Reuse the matching Excel instance or create a hidden instance.
         try:
             if self.excel_app is None:
+                logger.info("Starting a hidden Excel instance for workbook processing.")
                 self.excel_app = xw.App(visible=False, add_book=False)
                 self._owns_excel_app = True
+            logger.info("Opening local workbook in Excel: path=%s.", self.wb_path)
             self.workbook = self.excel_app.books.open(str(self.wb_path))
             self._owns_workbook = True
+            logger.info("Local workbook opened in Excel: path=%s.", self.wb_path)
 
         except Exception as error:
+            logger.error(
+                "Excel could not open local workbook: path=%s error_type=%s.",
+                self.wb_path,
+                type(error).__name__,
+            )
             if self._owns_excel_app and self.excel_app is not None:
                 try:
                     self.excel_app.quit()
@@ -110,6 +121,11 @@ class ExcelManager:
         if self._closed:
             return
 
+        logger.info(
+            "Closing Excel workbook resources: path=%s save=%s.",
+            self.wb_path,
+            save,
+        )
         errors: list[Exception] = []
         try:
             if save:
@@ -138,6 +154,13 @@ class ExcelManager:
         self._closed = True
 
         if errors:
+            logger.error(
+                "Excel workbook cleanup had failures: path=%s failure_count=%d "
+                "first_error_type=%s.",
+                self.wb_path,
+                len(errors),
+                type(errors[0]).__name__,
+            )
             failure = ExcelWriteError(
                 "Could not save or close the local workbook cleanly."
             )
@@ -147,6 +170,7 @@ class ExcelManager:
                     f"({type(additional_error).__name__})."
                 )
             raise failure from errors[0]
+        logger.info("Excel workbook resources closed: path=%s.", self.wb_path)
 
     def _add_table_row(self, ws, table_name) -> int:
         """Append a row to the table and return its worksheet row number."""
@@ -183,13 +207,17 @@ class ExcelManager:
         flag = field.flag
 
         cell = ws.range(f"{col}{row}")
+        logger.debug(
+            "Writing workbook cell: cell=%s field_flag=%s; value omitted.",
+            f"{col}{row}",
+            flag,
+        )
         cell.value = value
 
         if flag > 1:
             style = self.FLAG_STYLES.get(flag, self.FLAG_STYLES[2])
             cell.color = style["fill"]
             cell.font.color = style["font"]
-            cell.font.bold = True
         else:
             cell.color = None                                       # clear fill
             cell.api.Font.ColorIndex = self.XL_COLOR_INDEX_AUTOMATIC     # remove font color override
@@ -197,30 +225,77 @@ class ExcelManager:
 
     def _get_worksheet(self, worksheet: str) -> xw.Sheet:
         try:
+            logger.info("Locating workbook worksheet: sheet=%s.", worksheet)
             return self.workbook.sheets[worksheet]
         except Exception as error:
+            logger.error(
+                "Workbook worksheet lookup failed: sheet=%s error_type=%s.",
+                worksheet,
+                type(error).__name__,
+            )
             raise ExcelWriteError(
                 f"Could not find worksheet {worksheet!r}."
             ) from error
 
     def _write_record(self, record, ws_name, table_name, columns) -> None: 
         try:
+            logger.info(
+                "Preparing workbook record write: sheet=%s table=%s.",
+                ws_name,
+                table_name,
+            )
             ws = self._get_worksheet(ws_name)
             row = self._next_row(
                 ws = ws,
                 table_name=table_name,
                 columns=columns
             )
+            logger.info(
+                "Workbook record target row resolved: sheet=%s table=%s row=%d.",
+                ws_name,
+                table_name,
+                row,
+            )
 
             for col, attr in columns:
                 field = getattr(record, attr)
                 self._write_cell(ws, col, row, field)
+            logger.info(
+                "Workbook record write completed: sheet=%s table=%s row=%d.",
+                ws_name,
+                table_name,
+                row,
+            )
 
-        except ExcelWriteError:
+        except ExcelWriteError as error:
+            logger.error(
+                "Workbook record write stopped: sheet=%s table=%s "
+                "error_type=%s.",
+                ws_name,
+                table_name,
+                type(error).__name__,
+            )
+            log_exception_context(
+                logger,
+                f"write workbook record to {ws_name}.{table_name}",
+                error,
+            )
             raise
         except Exception as error:
+            logger.error(
+                "Workbook record write failed: sheet=%s table=%s "
+                "error_type=%s.",
+                ws_name,
+                table_name,
+                type(error).__name__,
+            )
+            log_exception_context(
+                logger,
+                f"write workbook record to {ws_name}.{table_name}",
+                error,
+            )
             raise ExcelWriteError(
-                "Could not write the blending record to the workbook."
+                f"Could not write a {ws_name.casefold()} record to the workbook."
             ) from error
         
     def write_blending_record(self, blending_record: blending.BlendingRecord) -> None:

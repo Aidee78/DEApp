@@ -4,6 +4,7 @@ import logging
 from datetime import datetime
 
 from deapp.models.extracted_data import ProductionActivity, ReportExtractedData, ExtractedData
+from deapp.logging.logger import log_function_call
 from deapp.parsers.utils import (
     extract_html_tables,
     extract_report_date_and_shift,
@@ -42,6 +43,7 @@ FIELD_BY_HEADER = {
     "REMARKS": "action_taken_remarks",
 }
 
+@log_function_call
 def parse_production_activities(
     mail_content: str,
     *,

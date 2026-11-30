@@ -26,7 +26,7 @@ def get_dispensing_records_from_processing_report(
                         )
                         records.append(
                             DispensingRecord(
-                                date=utils.to_datetime(processing_report.report_date),
+                                date=utils.to_datetime(processing_report.report_date, processing_report.received_at, shift.value),
 
                                 line=utils.to_production_line(
                                 extracted_data.production_line,),
@@ -94,7 +94,7 @@ def get_dispensing_records_from_store_packaging_report(
                         )
                         records.append(
                             DispensingRecord(
-                                date=utils.to_datetime(store_packaging_report.report_date),
+                                date=utils.to_datetime(store_packaging_report.report_date, store_packaging_report.received_at, shift.value),
 
                                 line=utils.to_production_line(
                                 extracted_data.production_line,),

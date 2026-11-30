@@ -10,6 +10,7 @@ from unittest.mock import patch
 from deapp.application.exceptions import (
     DropboxConflictError,
     DropboxUploadOutcomeUnknown,
+    ExcelWriteError,
     WorkflowError,
 )
 from deapp.application.workflow import (
@@ -23,6 +24,7 @@ from deapp.services.dropbox.models import (
     DropboxSnapshot,
     DropboxUploadReceipt,
 )
+from deapp.services.excel.reference_data import ReferenceData
 from deapp.state.state_manager import (
     ExecutionState,
     PendingUpload,
@@ -133,6 +135,11 @@ class WorkflowTransactionTests(TestCase):
             ),
             patch.object(
                 workflow_module,
+                "load_reference_data",
+                return_value=ReferenceData([], {}, {}, {}),
+            ),
+            patch.object(
+                workflow_module,
                 "validate_workbook",
                 side_effect=validation_side_effect,
             ) as validate,
@@ -178,6 +185,32 @@ class WorkflowTransactionTests(TestCase):
             )
 
         saved = read_execution_state(self.state_file)
+        self.assertEqual(dropbox.upload_calls, 0)
+        self.assertEqual(saved.last_successful_cutoff_utc, START)
+        self.assertIsNone(saved.pending_upload)
+
+    def test_reference_table_failure_stops_before_mail_or_upload(self) -> None:
+        dropbox = FakeDropbox()
+
+        with (
+            patch.object(
+                workflow_module,
+                "load_reference_data",
+                side_effect=ExcelWriteError("invalid reference table"),
+            ),
+            patch.object(workflow_module, "_fetch_and_convert") as fetch,
+            patch.object(workflow_module, "validate_workbook"),
+            patch.object(workflow_module, "update_workbook") as update,
+        ):
+            with self.assertRaises(ExcelWriteError):
+                run_workflow(
+                    CutoffInterval(START, END, True),
+                    self.dependencies(dropbox),
+                )
+
+        saved = read_execution_state(self.state_file)
+        fetch.assert_not_called()
+        update.assert_not_called()
         self.assertEqual(dropbox.upload_calls, 0)
         self.assertEqual(saved.last_successful_cutoff_utc, START)
         self.assertIsNone(saved.pending_upload)

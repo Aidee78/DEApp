@@ -15,6 +15,7 @@ from deapp.config.secret_store import load_environment
 from deapp.models.extracted_data import ReportExtractedData
 from deapp.parsers.report_parser import parse_production_activities
 from deapp.services.excel.converter import Converter
+from deapp.services.excel.reference_data import load_reference_data
 from deapp.services.excel.workbook import validate_workbook
 from deapp.services.excel_writer.writer import ExcelManager
 from deapp.services.zoho.authentication import ZohoAuthenticator
@@ -105,6 +106,7 @@ def test_live_zoho_records_are_written_to_root_workbook() -> None:
 
     _assert_root_workbook_is_closed(ROOT_WORKBOOK)
     validate_workbook(ROOT_WORKBOOK)
+    load_reference_data(ROOT_WORKBOOK)
 
     try:
         processing_date = date.fromisoformat(date_text)

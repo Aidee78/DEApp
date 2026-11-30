@@ -36,6 +36,7 @@ from deapp.models.extracted_data import ReportExtractedData
 from deapp.models.excel.field import FlaggedValue
 from deapp.services.excel import utils
 from deapp.services.excel.reconciliation import consolidate_records, remove_completely_empty_records, remove_duplicates
+from deapp.logging.logger import log_function_call
 
 
 T = TypeVar("T")
@@ -70,6 +71,7 @@ class Converter:
         
         return consolidated_records
 
+    @log_function_call
     def get_blending_records(self,) -> list[blending.BlendingRecord]:
         records: list[blending.BlendingRecord] = []
         records.extend(
@@ -87,6 +89,7 @@ class Converter:
         
         return self._clean_up_records(records)
 
+    @log_function_call
     def get_blistering_records(self,) -> list[blistering.BlisteringRecord]:
         records: list[blistering.BlisteringRecord] = []
                 
@@ -99,6 +102,7 @@ class Converter:
                 
         return self._clean_up_records(records)
 
+    @log_function_call
     def get_coating_records(self,) -> list[coating.CoatingRecord]:
         records: list[coating.CoatingRecord] = []
 
@@ -117,6 +121,7 @@ class Converter:
         
         return self._clean_up_records(records)
 
+    @log_function_call
     def get_compression_records(self,) -> list[compression.CompressionRecord]:
         records: list[compression.CompressionRecord] = []
         records.extend(
@@ -134,6 +139,7 @@ class Converter:
         
         return self._clean_up_records(records)
 
+    @log_function_call
     def get_dispensing_records(self,) -> list[dispensing.DispensingRecord]:
         # requires both store_packaging reports and processing reports, for confirmation
         records: list[dispensing.DispensingRecord] = []
@@ -155,6 +161,7 @@ class Converter:
         return self._clean_up_records(records)
         
 
+    @log_function_call
     def get_filling_records(self,) -> list[filling.FillingRecord]:
         records: list[filling.FillingRecord] = []
         
@@ -167,6 +174,7 @@ class Converter:
         
         return self._clean_up_records(records)
 
+    @log_function_call
     def get_granulation_records(self,) -> list[granulation.GranulationRecord]:
         records: list[granulation.GranulationRecord] = []
         records.extend(
@@ -184,6 +192,7 @@ class Converter:
 
         return self._clean_up_records(records)
 
+    @log_function_call
     def get_overprinting_records(self,) -> list[overprinting.OverprintingRecord]:
         records: list[overprinting.OverprintingRecord] = []
         
@@ -203,6 +212,7 @@ class Converter:
         
         return self._clean_up_records(records)
 
+    @log_function_call
     def get_packaging_records(self,) -> list[packaging.PackagingRecord]:
         records: list[packaging.PackagingRecord] = []
         
@@ -222,6 +232,7 @@ class Converter:
         
         return self._clean_up_records(records)
 
+    @log_function_call
     def get_sifting_records(self,) -> list[sifting.SiftingRecord]:
         records: list[sifting.SiftingRecord] = []
         records.extend(

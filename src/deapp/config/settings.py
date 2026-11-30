@@ -5,6 +5,7 @@ from pathlib import Path
 import tomllib
 
 from deapp.application.exceptions import ConfigurationError
+from deapp.logging.logger import log_function_call
 
 
 @dataclass(frozen=True)
@@ -61,6 +62,7 @@ def _optional_dropbox_path(
     return path
 
 
+@log_function_call
 def load_settings(config_path: Path | None = None) -> Settings:
     """Load TOML settings, validate them, and resolve configured paths."""
     if config_path is None:

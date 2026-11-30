@@ -12,10 +12,12 @@ from deapp.application.exceptions import (
     DropboxFileLockedError,
     WorkflowError,
 )
+from deapp.logging.logger import log_function_call
 from deapp.models.extracted_data import ReportExtractedData
 from deapp.parsers.report_parser import parse_production_activities
 from deapp.services.dropbox.client import DropboxClient, dropbox_content_hash
 from deapp.services.excel.converter import Converter
+from deapp.services.excel.reference_data import load_reference_data
 from deapp.services.excel.workbook import update_workbook, validate_workbook
 from deapp.services.zoho.mail_client import ZohoMailClient
 from deapp.services.zoho.models import ZohoMessage
@@ -78,6 +80,7 @@ class WorkflowDependencies:
     initial_state: ExecutionState
 
 
+@log_function_call
 def run_workflow(
     interval: CutoffInterval,
     dependencies: WorkflowDependencies,
@@ -137,42 +140,6 @@ def run_workflow(
         _format_cutoff(state.last_successful_cutoff_utc),
     )
 
-    logger.info(
-        "Retrieving target Zoho reports for interval_utc=[%s, %s).",
-        active_interval.start_utc.astimezone(UTC).isoformat(),
-        active_interval.end_utc.astimezone(UTC).isoformat(),
-    )
-    records_by_type, message_count = _fetch_and_convert(
-        dependencies.mail,
-        dependencies.account_id,
-        active_interval.start_utc,
-        active_interval.end_utc,
-    )
-    
-    record_count = sum(len(records) for records in records_by_type.values())
-    logger.info(
-        "Zoho extraction and conversion complete: interval_utc=[%s, %s) "
-        "messages_processed=%d records_prepared=%d records_by_workbook_type={%s}.",
-        active_interval.start_utc.astimezone(UTC).isoformat(),
-        active_interval.end_utc.astimezone(UTC).isoformat(),
-        message_count,
-        record_count,
-        ", ".join(
-            f"{record_type}={len(records)}"
-            for record_type, records in records_by_type.items()
-        ),
-    )
-    if record_count == 0:
-        logger.error(
-            "No workbook records were prepared for interval_utc=[%s, %s); "
-            "Dropbox will not be modified.",
-            active_interval.start_utc.astimezone(UTC).isoformat(),
-            active_interval.end_utc.astimezone(UTC).isoformat(),
-        )
-        raise WorkflowError(
-            "No Excel records were prepared; the workbook was not changed."
-        )
-
     with tempfile.TemporaryDirectory(prefix="deapp-workbook-") as folder:
         local_workbook = Path(folder) / "workbook.xlsx"
         logger.info(
@@ -189,6 +156,59 @@ def run_workflow(
         logger.info("Validating downloaded local workbook.")
         validate_workbook(local_workbook)
         logger.info("Downloaded local workbook validation succeeded.")
+
+        logger.info(
+            "Loading workbook reference tables from sheet=%r before Zoho "
+            "message conversion.",
+            "DATA VALIDATION",
+        )
+        reference_data = load_reference_data(local_workbook)
+        logger.info(
+            "Workbook reference tables loaded: production_lines=%d "
+            "products=%d machines_by_line=%d products_with_carton_counts=%d.",
+            len(reference_data.production_lines),
+            len(reference_data.products),
+            len(reference_data.machine_by_line),
+            len(reference_data.product_pieces_per_carton),
+        )
+
+        logger.info(
+            "Retrieving target Zoho reports for interval_utc=[%s, %s).",
+            active_interval.start_utc.astimezone(UTC).isoformat(),
+            active_interval.end_utc.astimezone(UTC).isoformat(),
+        )
+        records_by_type, message_count = _fetch_and_convert(
+            dependencies.mail,
+            dependencies.account_id,
+            active_interval.start_utc,
+            active_interval.end_utc,
+        )
+
+        record_count = sum(len(records) for records in records_by_type.values())
+        logger.info(
+            "Zoho extraction and conversion complete: interval_utc=[%s, %s) "
+            "messages_processed=%d records_prepared=%d "
+            "records_by_workbook_type={%s}.",
+            active_interval.start_utc.astimezone(UTC).isoformat(),
+            active_interval.end_utc.astimezone(UTC).isoformat(),
+            message_count,
+            record_count,
+            ", ".join(
+                f"{record_type}={len(records)}"
+                for record_type, records in records_by_type.items()
+            ),
+        )
+        if record_count == 0:
+            logger.error(
+                "No workbook records were prepared for interval_utc=[%s, %s); "
+                "Dropbox will not be modified.",
+                active_interval.start_utc.astimezone(UTC).isoformat(),
+                active_interval.end_utc.astimezone(UTC).isoformat(),
+            )
+            raise WorkflowError(
+                "No Excel records were prepared; the workbook was not changed."
+            )
+
         logger.info(
             "Updating local workbook: interval_utc=[%s, %s) record_count=%d.",
             active_interval.start_utc.astimezone(UTC).isoformat(),
@@ -311,6 +331,7 @@ def run_workflow(
     )
 
 
+@log_function_call
 def reconcile_pending_upload(
     state: ExecutionState,
     dropbox: DropboxClient,
@@ -424,6 +445,7 @@ def reconcile_pending_upload(
     )
 
 
+@log_function_call
 def _fetch_and_convert(
     mail_client: ZohoMailClient,
     account_id: str,
@@ -446,6 +468,10 @@ def _fetch_and_convert(
     processing_day = start_day
     while processing_day <= end_day:
         # get the messages day by day.
+        logger.info(
+            "Selecting Zoho reports for business date=%s.",
+            processing_day.isoformat(),
+        )
         grouped = get_daily_messages_by_subject(
             mail_client=mail_client,
             account_id=account_id,
@@ -533,24 +559,43 @@ def _fetch_and_convert(
             )
         parsed_reports[type_name].append(report)
 
+    logger.info(
+        "Zoho report parsing complete: selected_messages=%d parsed_by_type={%s}.",
+        len(messages_in_interval),
+        ", ".join(
+            f"{report_type}={len(reports)}"
+            for report_type, reports in parsed_reports.items()
+        ),
+    )
+
     converter = Converter(
         ipqc_reports=parsed_reports["ipqc report"],
         packaging_reports=parsed_reports["packaging report"],
         processing_reports=parsed_reports["processing report"],
         store_packaging_reports=parsed_reports["store packaging report"],
     )
-    records_by_type: dict[str, list[object]] = {
-        "blending": converter.get_blending_records(),
-        "blistering": converter.get_blistering_records(),
-        "coating": converter.get_coating_records(),
-        "compression": converter.get_compression_records(),
-        "dispensing": converter.get_dispensing_records(),
-        "filling": converter.get_filling_records(),
-        "granulation": converter.get_granulation_records(),
-        "overprinting": converter.get_overprinting_records(),
-        "packaging": converter.get_packaging_records(),
-        "sifting": converter.get_sifting_records(),
-    }
+    logger.info("Converting parsed reports into workbook record types.")
+    records_by_type: dict[str, list[object]] = {}
+    record_converters = (
+        ("blending", converter.get_blending_records),
+        ("blistering", converter.get_blistering_records),
+        ("coating", converter.get_coating_records),
+        ("compression", converter.get_compression_records),
+        ("dispensing", converter.get_dispensing_records),
+        ("filling", converter.get_filling_records),
+        ("granulation", converter.get_granulation_records),
+        ("overprinting", converter.get_overprinting_records),
+        ("packaging", converter.get_packaging_records),
+        ("sifting", converter.get_sifting_records),
+    )
+    for record_type, convert_records in record_converters:
+        logger.info("Converting parsed reports to workbook type=%s.", record_type)
+        records_by_type[record_type] = convert_records()
+        logger.info(
+            "Workbook record conversion finished: record_type=%s record_count=%d.",
+            record_type,
+            len(records_by_type[record_type]),
+        )
     logger.info(
         "Workbook record conversion complete: records_by_type={%s}.",
         ", ".join(

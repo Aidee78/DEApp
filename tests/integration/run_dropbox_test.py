@@ -27,6 +27,7 @@ from deapp.models.extracted_data import ReportExtractedData
 from deapp.parsers.report_parser import parse_production_activities
 from deapp.services.dropbox.client import DropboxClient
 from deapp.services.excel.converter import Converter
+from deapp.services.excel.reference_data import load_reference_data
 from deapp.services.excel_writer.writer import ExcelManager
 from deapp.services.zoho.authentication import ZohoAuthenticator
 from deapp.services.zoho.mail_client import ZohoMailClient
@@ -256,12 +257,6 @@ def run() -> int:
     settings = load_settings(PROJECT_ROOT / "config" / "config.toml")
     remote_path = require_test_path(settings.dropbox_test_workbook_path)
 
-    # fetch_and_convert_records asks Zoho for the available account ID and
-    # uses that ID to retrieve messages; no account ID is needed from .env.
-    records_by_type = fetch_and_convert_records(args.date)
-    record_count = sum(len(records) for records in records_by_type.values())
-    print(f"DEApp prepared {record_count} records for {args.date}.")
-
     if not confirm_upload(remote_path, args.date):
         print("Cancelled; nothing was downloaded or uploaded.")
         return 2
@@ -273,6 +268,13 @@ def run() -> int:
 
             snapshot = dropbox.download_workbook(local_workbook)
             validate_local_workbook(local_workbook)
+            load_reference_data(local_workbook)
+
+            # The current test workbook's reference tables are installed before
+            # Zoho reports are converted into workbook records.
+            records_by_type = fetch_and_convert_records(args.date)
+            record_count = sum(len(records) for records in records_by_type.values())
+            print(f"DEApp prepared {record_count} records for {args.date}.")
 
             with ExcelManager(local_workbook) as excel:
                 for record_type, writer_name, _, _ in RECORD_WRITERS:

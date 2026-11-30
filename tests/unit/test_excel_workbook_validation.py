@@ -42,7 +42,7 @@ def _fake_excel_manager(
             else "SHIFT"
         )
         table_range = SimpleNamespace(
-            first_cell=SimpleNamespace(column=1),
+            column=1,
             last_cell=SimpleNamespace(column=shift_column_number),
         )
         table = SimpleNamespace(range=table_range)

@@ -23,10 +23,11 @@ from deapp.application.exceptions import (
 )
 from deapp.config.environment import load_secrets
 from deapp.config.settings import Settings
+from deapp.logging.logger import get_http_status_code, log_function_call
 from deapp.services.dropbox.models import DropboxSnapshot, DropboxUploadReceipt
 
 
-DROPBOX_SCOPES = ["files.content.read", "files.content.write"]
+DROPBOX_SCOPES = ["files.content.read", "files.content.write", "files.metadata.read"]
 KEYRING_SERVICE = "DEApp"
 KEYRING_USERNAME = "dropbox_refresh_token"
 MAX_SINGLE_UPLOAD_BYTES = 150 * 1024 * 1024
@@ -75,6 +76,7 @@ class DropboxClient:
         )
 
     @classmethod
+    @log_function_call
     def from_settings(
         cls,
         settings: Settings,
@@ -121,6 +123,7 @@ class DropboxClient:
             remote_path=remote_path,
         )
 
+    @log_function_call
     def download_workbook(self, destination: Path) -> DropboxSnapshot:
         """Download to a temporary sibling and atomically install the local copy."""
         destination = Path(destination)
@@ -192,6 +195,13 @@ class DropboxClient:
             )
             raise
         except ApiError as error:
+            logger.error(
+                "Dropbox workbook download returned an endpoint API error: "
+                "path=%s http_status=%s request_id=%s.",
+                self._remote_path,
+                get_http_status_code(error) or "unavailable",
+                error.request_id,
+            )
             if _is_locked_lookup_error(error):
                 lock_info = self._read_lock_info_after_api_error()
                 raise self._file_locked_error(
@@ -200,9 +210,11 @@ class DropboxClient:
                 ) from error
             logger.error(
                 "Dropbox workbook download API request failed: path=%s "
-                "error_type=%s.",
+                "error_type=%s http_status=%s request_id=%s.",
                 self._remote_path,
                 type(error).__name__,
+                get_http_status_code(error) or "unavailable",
+                error.request_id,
             )
             raise DropboxError("Dropbox workbook download failed.") from error
         except DropboxException as error:
@@ -234,6 +246,7 @@ class DropboxClient:
                         type(error).__name__,
                     )
 
+    @log_function_call
     def upload_workbook(
         self,
         source: Path,
@@ -302,6 +315,13 @@ class DropboxClient:
                 strict_conflict=True,
             )
         except ApiError as error:
+            logger.error(
+                "Dropbox workbook upload returned an endpoint API error: "
+                "path=%s http_status=%s request_id=%s.",
+                self._remote_path,
+                get_http_status_code(error) or "unavailable",
+                error.request_id,
+            )
             # Dropbox does not expose a dedicated locked-file upload error in
             # every write-error variant. Re-read metadata after a definite API
             # rejection so a newly acquired lock can still be identified.
@@ -314,9 +334,12 @@ class DropboxClient:
             if _is_revision_conflict(error):
                 logger.warning(
                     "Dropbox rejected workbook upload because the remote "
-                    "revision changed: path=%s expected_revision=%s.",
+                    "revision changed: path=%s expected_revision=%s "
+                    "http_status=%s request_id=%s.",
                     self._remote_path,
                     snapshot.revision,
+                    get_http_status_code(error) or "unavailable",
+                    error.request_id,
                 )
                 raise DropboxConflictError(
                     "The Dropbox workbook changed after download; "
@@ -324,10 +347,13 @@ class DropboxClient:
                 ) from error
             logger.error(
                 "Dropbox workbook upload API request failed: path=%s "
-                "expected_revision=%s error_type=%s.",
+                "expected_revision=%s error_type=%s http_status=%s "
+                "request_id=%s.",
                 self._remote_path,
                 snapshot.revision,
                 type(error).__name__,
+                get_http_status_code(error) or "unavailable",
+                error.request_id,
             )
             raise DropboxError("Dropbox workbook upload failed.") from error
         except DropboxException as error:
@@ -405,6 +431,14 @@ class DropboxClient:
         try:
             metadata = self._client.files_get_metadata(self._remote_path)
         except ApiError as error:
+            logger.error(
+                "Dropbox workbook metadata lookup returned an endpoint API "
+                "error: operation=%s path=%s http_status=%s request_id=%s.",
+                operation,
+                self._remote_path,
+                get_http_status_code(error) or "unavailable",
+                error.request_id,
+            )
             if _is_locked_lookup_error(error):
                 lock_info = self._read_lock_info_after_api_error()
                 raise self._file_locked_error(
@@ -413,10 +447,12 @@ class DropboxClient:
                 ) from error
             logger.error(
                 "Could not check Dropbox workbook lock before %s: path=%s "
-                "error_type=%s.",
+                "error_type=%s http_status=%s request_id=%s.",
                 operation,
                 self._remote_path,
                 type(error).__name__,
+                get_http_status_code(error) or "unavailable",
+                error.request_id,
             )
             raise DropboxError(
                 f"Could not check the Dropbox workbook lock before {operation}."
@@ -424,10 +460,12 @@ class DropboxClient:
         except DropboxException as error:
             logger.error(
                 "Could not check Dropbox workbook lock before %s: path=%s "
-                "error_type=%s.",
+                "error_type=%s http_status=%s request_id=%s.",
                 operation,
                 self._remote_path,
                 type(error).__name__,
+                get_http_status_code(error) or "unavailable",
+                getattr(error, "request_id", "unavailable"),
             )
             raise DropboxError(
                 f"Could not check the Dropbox workbook lock before {operation}."

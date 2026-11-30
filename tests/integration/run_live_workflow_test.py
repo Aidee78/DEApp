@@ -11,6 +11,7 @@ import requests
 
 from deapp.application.exceptions import ApplicationError, ConfigurationError
 from deapp.application.workflow import (
+    PendingUploadDiscarded,
     RunResult,
     WorkflowDependencies,
     reconcile_pending_upload,
@@ -206,6 +207,19 @@ def run() -> int:
                     "its test checkpoint was reconciled."
                 )
                 print(f"Remote revision: {recovery.uploaded_revision}")
+                return 0
+
+            if isinstance(recovery, PendingUploadDiscarded):
+                print(
+                    "The pending test upload was discarded because the remote "
+                    "test workbook changed independently. The current remote "
+                    "workbook is now the base; the saved interval was not "
+                    "retried. Review its records before starting another test."
+                )
+                print(
+                    "Test checkpoint: "
+                    f"{recovery.state.last_successful_cutoff_utc}"
+                )
                 return 0
 
             # Dropbox still had the saved base, so retry that saved interval.

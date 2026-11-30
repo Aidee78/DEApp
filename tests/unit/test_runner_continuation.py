@@ -9,8 +9,7 @@ from unittest import TestCase
 from unittest.mock import Mock, patch
 
 from deapp.application import runner
-from deapp.application.exceptions import WorkflowError
-from deapp.application.workflow import RunResult
+from deapp.application.workflow import PendingUploadDiscarded, RunResult
 from deapp.state.state_manager import ExecutionState, PendingUpload
 
 
@@ -66,7 +65,9 @@ def make_result(
 def patched_runner(
     *,
     states_to_read: list[ExecutionState],
-    recovery_result: ExecutionState | RunResult | Exception,
+    recovery_result: (
+        ExecutionState | RunResult | PendingUploadDiscarded | Exception
+    ),
     live_results: list[RunResult],
 ) -> Iterator[Mock]:
     """Replace external clients and services while exercising run_application."""
@@ -201,22 +202,35 @@ class AutomaticContinuationTests(TestCase):
         self.assertEqual(result, recovered_result)
         live.assert_not_called()
 
-    def test_ambiguous_remote_state_stops_before_zoho_workflow(self) -> None:
+    def test_divergent_remote_state_discards_pending_and_continues_automatic_run(
+        self,
+    ) -> None:
         pending = make_pending()
         state = ExecutionState(
             datetime(2026, 11, 26, 8, 0, tzinfo=UTC),
             pending,
         )
+        discarded_state = ExecutionState(pending.end_cutoff_utc, None)
+        discarded = PendingUploadDiscarded(
+            pending=pending,
+            state=discarded_state,
+            remote_revision="rev-manual-change",
+            remote_content_hash="remote-content-hash",
+        )
+        next_result = make_result(pending.end_cutoff_utc, RUN_CUTOFF)
 
         with patched_runner(
             states_to_read=[state],
-            recovery_result=WorkflowError("manual reconciliation required"),
-            live_results=[],
+            recovery_result=discarded,
+            live_results=[next_result],
         ) as live:
-            with self.assertRaises(WorkflowError):
-                runner.run_application([])
+            result = runner.run_application([])
 
-        live.assert_not_called()
+        self.assertEqual(result, next_result)
+        live.assert_called_once()
+        next_interval = live.call_args.args[0]
+        self.assertEqual(next_interval.start_utc, pending.end_cutoff_utc)
+        self.assertEqual(next_interval.end_utc, RUN_CUTOFF)
 
 
 if __name__ == "__main__":

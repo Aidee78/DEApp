@@ -2,6 +2,7 @@
 
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
+from datetime import date
 from difflib import SequenceMatcher
 import logging
 import math
@@ -89,7 +90,7 @@ _SIGNAL_MATCH_FLOOR = 0.72
 def get_daily_messages_by_subject(
     mail_client: ZohoMailClient,
     account_id: str,
-    processing_date,
+    processing_date: date,
     accepted_subjects_by_type: Mapping[str, Sequence[str]] = (
         ACCEPTED_SUBJECTS_BY_TYPE
     ),
@@ -132,7 +133,9 @@ def get_daily_messages_by_subject(
         end_date=processing_date,
     )
 
-    logger.info("Zoho returned %d message records for selection.", len(metadata_rows))
+    exact_match_count = 0
+    fuzzy_match_count = 0
+    ambiguous_match_count = 0
 
     grouped: dict[str, list[ZohoMessage]] = {
         type_name: []
@@ -161,8 +164,24 @@ def get_daily_messages_by_subject(
         # If accepted phrases from two types match equally specifically,
         # leave the message unclassified rather than guessing.
         if type_name is not None:
+            logger.info(
+                "Retrieving exact-subject Zoho report content: "
+                "processing_date=%s report_type=%s subject=%r.",
+                processing_date.isoformat(),
+                type_name,
+                subject,
+            )
             grouped[type_name].append(
                 mail_client.get_message(account_id, metadata)
+            )
+            exact_match_count += 1
+        else:
+            ambiguous_match_count += 1
+            logger.warning(
+                "Zoho subject matched multiple report types equally: "
+                "processing_date=%s subject=%r.",
+                processing_date.isoformat(),
+                subject,
             )
 
     # Fuzzy fallback applies to unmatched subjects, regardless of whether
@@ -203,11 +222,50 @@ def get_daily_messages_by_subject(
         if len(ranked_types) > 1:
             second_score = ranked_types[1][1]
             if best_score - second_score <= ambiguity_margin:
+                ambiguous_match_count += 1
+                logger.warning(
+                    "Zoho subject was ambiguous during fuzzy report selection: "
+                    "processing_date=%s subject=%r best_type=%s "
+                    "best_score=%.3f second_type=%s second_score=%.3f.",
+                    processing_date.isoformat(),
+                    subject,
+                    best_type,
+                    best_score,
+                    ranked_types[1][0],
+                    second_score,
+                )
                 continue
 
+        logger.info(
+            "Retrieving fuzzy-subject Zoho report content: "
+            "processing_date=%s report_type=%s subject=%r score=%.3f.",
+            processing_date.isoformat(),
+            best_type,
+            subject,
+            best_score,
+        )
         grouped[best_type].append(
             mail_client.get_message(account_id, metadata)
         )
+        fuzzy_match_count += 1
+
+    selected_by_type = ", ".join(
+        f"{type_name}={len(messages)}"
+        for type_name, messages in grouped.items()
+    )
+    selected_count = sum(len(messages) for messages in grouped.values())
+    logger.info(
+        "Zoho subject selection complete: processing_date=%s "
+        "candidate_messages=%d selected_messages=%d exact_matches=%d "
+        "fuzzy_matches=%d ambiguous_messages=%d by_type={%s}.",
+        processing_date.isoformat(),
+        len(metadata_rows),
+        selected_count,
+        exact_match_count,
+        fuzzy_match_count,
+        ambiguous_match_count,
+        selected_by_type,
+    )
 
     return grouped
 

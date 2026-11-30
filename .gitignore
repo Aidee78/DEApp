@@ -1,3 +1,6 @@
 # Environments
 .env
 .venv
+
+# Runtime coordination file; Windows keeps the OS lock, not this file's presence.
+deapp.lock

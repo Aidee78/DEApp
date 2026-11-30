@@ -20,6 +20,21 @@ RECORD_WRITERS: tuple[tuple[str, str, str, str], ...] = (
     ("sifting", "write_sifting_record", "SIFTING", "Table6"),
 )
 
+# These positions are part of the workbook schema used by the record writers.
+# Each table's configured SHIFT column is checked before any records are written.
+SHIFT_COLUMNS: dict[tuple[str, str], str] = {
+    ("BLENDING", "Table7"): "N",
+    ("BLISTERING", "Table20"): "M",
+    ("COATING", "Table715"): "L",
+    ("COMPRESSION", "Table16"): "L",
+    ("DISPENSING", "Table5"): "M",
+    ("FILLING", "Table18"): "O",
+    ("GRANULATION", "Table13"): "L",
+    ("OVERPRINTING", "Table21"): "P",
+    ("PACKAGING", "Table17"): "M",
+    ("SIFTING", "Table6"): "M",
+}
+
 
 def validate_workbook(path: Path) -> None:
     """Check XLSX archive integrity and verify every sheet/table DEApp writes."""
@@ -48,7 +63,21 @@ def validate_workbook(path: Path) -> None:
             excel.save_progress = False
             for _, _, sheet_name, table_name in RECORD_WRITERS:
                 sheet = excel.workbook.sheets[sheet_name]
-                _ = sheet.tables[table_name]
+                table = sheet.tables[table_name]
+                shift_column = SHIFT_COLUMNS[(sheet_name, table_name)]
+                shift_header = sheet.range(f"{shift_column}1")
+                table_range = table.range
+
+                if not (
+                    table_range.first_cell.column
+                    <= shift_header.column
+                    <= table_range.last_cell.column
+                ) or str(shift_header.value or "").strip().casefold() != "shift":
+                    raise ExcelWriteError(
+                        f"Workbook table {table_name!r} on sheet "
+                        f"{sheet_name!r} must contain a SHIFT header in "
+                        f"column {shift_column}. Use the updated workbook."
+                    )
     except ExcelWriteError:
         raise
     except Exception as error:

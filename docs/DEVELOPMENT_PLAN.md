@@ -456,10 +456,13 @@ Start
 Load and validate configuration
   |
   v
-Resolve processing date range
+Parse command-line options
   |
   v
 Acquire application lock
+  |
+  v
+Read checkpoint and resolve processing date range
   |
   v
 Authenticate with Zoho
@@ -492,9 +495,13 @@ Record successful execution state
 Report result and exit
 ```
 
-The application lock is introduced and fully hardened in Phase 7. The workflow must integrate with the locking component when it is available; it must not create a competing lock mechanism.
+The Windows application lock is implemented in `deapp.locking.application_lock`
+and integrated by the production runner before it reads execution state. Any
+additional production entry point must use this same lock component rather
+than creating a competing lock mechanism. Concurrent-run verification remains
+part of Phase 7 acceptance.
 
-- [ ] For invocations with no explicit `--start-date` or `--end-date`, continue with the next automatic interval in the same invocation after a pending upload is resolved. If the saved interval must be retried because Dropbox still matches the base workbook, finish that retry successfully first. Keep explicit-date invocations from starting an additional interval, and test checkpoint boundaries and retry behavior. This continuation is not implemented yet; see [WORKFLOW_AND_STATE.md](WORKFLOW_AND_STATE.md).
+- [x] For invocations with no explicit `--start-date` or `--end-date`, continue with the next automatic interval in the same invocation after a pending upload is resolved. If Dropbox still matches the base workbook, finish retrying the saved interval first. If Dropbox matches neither the saved base nor candidate, adopt the current remote workbook, warn and discard the pending interval, advance the checkpoint to at least its end, and continue with the next automatic interval. Explicit-date invocations do not start an additional interval. See [WORKFLOW_AND_STATE.md](WORKFLOW_AND_STATE.md) for recovery behavior; integration verification remains part of Phase 6 acceptance.
 
 #### 6.2. Define workflow outcomes and failure boundaries
 
@@ -536,9 +543,9 @@ A failed upload may leave uncertainty about whether the remote service received 
 
 The UTC timestamp checkpoint schema, WAT date-boundary conversion, legacy
 date-only compatibility behavior, and pending-upload reconciliation are
-described in [WORKFLOW_AND_STATE.md](WORKFLOW_AND_STATE.md). The workflow does
-not acquire the Phase 7 application lock yet. Phase 6 acceptance remains open
-until its integration checks pass and the lock is integrated.
+described in [WORKFLOW_AND_STATE.md](WORKFLOW_AND_STATE.md). The production
+runner now acquires the application lock before reading state. Phase 6
+acceptance remains open until its integration checks pass.
 
 ### Acceptance criteria
 
@@ -570,12 +577,20 @@ Harden the working application for reliable manual and unattended execution.
 
 #### 7.2. Implement application locking
 
-- [ ] Implement a Windows-compatible application-wide lock.
-- [ ] Acquire the lock early enough to prevent overlapping processing.
-- [ ] Exit cleanly when another instance owns the lock.
-- [ ] Release the lock on normal completion.
-- [ ] Handle abnormal termination and stale-lock scenarios safely.
+- [x] Implement a Windows-compatible application-wide lock.
+- [x] Acquire the lock before reading state or starting external work.
+- [x] Exit cleanly when another instance owns the lock.
+- [x] Release the lock on normal completion; Windows closes the handle after abnormal process termination.
+- [x] Leave the lock file in place safely; treat OS lock ownership, not file existence, as the running indicator.
 - [ ] Test concurrent manual and scheduled execution.
+
+##### Dropbox lock detection and future lock acquisition
+
+- [x] Detect an existing Dropbox file lock before download and upload, report the lock holder when Dropbox provides a display name, and check transfer metadata/API errors for a lock that appears during an operation.
+- [ ] Evaluate acquiring a Dropbox API lock for the configured workbook in a shared folder. If supported, hold it through local processing, conditional upload, and checkpoint/recovery handling. Stop safely if the lock cannot be acquired.
+- [ ] Keep the local application lock and Dropbox revision check. A Dropbox file lock belongs to a Dropbox account identity, not a DEApp process, so it must not be treated as a unique mutex for multiple installations using the same account.
+- [ ] Define how DEApp resumes after a crash or uncertain upload while the remote file may remain locked. Provide a documented recovery path for the lock holder or a team admin before enabling this in production.
+- [ ] Verify plan eligibility, shared-folder requirements, API scopes, and lock behavior using only the configured test workbook.
 
 #### 7.3. Standardize error handling and exit codes
 

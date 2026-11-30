@@ -3,6 +3,7 @@
 import logging
 from logging.handlers import RotatingFileHandler
 from pathlib import Path
+import time
 import traceback
 
 from deapp.application.exceptions import LoggingError
@@ -44,8 +45,10 @@ def setup_logging(
         raise LoggingError("Could not initialize the application log file.") from error
 
     formatter = logging.Formatter(
-        "%(asctime)s | %(levelname)s | %(name)s | %(message)s"
+        "%(asctime)s.%(msecs)03dZ | %(levelname)s | %(name)s | %(message)s",
+        datefmt="%Y-%m-%dT%H:%M:%S",
     )
+    formatter.converter = time.gmtime
     file_handler.setLevel(level)
     file_handler.setFormatter(formatter)
     setattr(file_handler, _HANDLER_MARKER, True)

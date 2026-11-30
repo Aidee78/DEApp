@@ -237,6 +237,7 @@ class ExcelManager:
             ("K", "drums"),
             ("L", "status"),
             ("M", "remarks"),
+            ("N", "shift"),
         ]
 
         WORKSHEET_NAME = "BLENDING"
@@ -262,6 +263,7 @@ class ExcelManager:
             ("J", "officer"),
             ("K", "status"),
             ("L", "remarks"),
+            ("M", "shift"),
         ]
         
         WORKSHEET_NAME = "BLISTERING"
@@ -286,6 +288,7 @@ class ExcelManager:
             ("I", "quantity_tabs"),
             ("J", "status"),
             ("K", "remarks"),
+            ("L", "shift"),
         ]
         
         WORKSHEET_NAME = "COATING"
@@ -310,6 +313,7 @@ class ExcelManager:
             ("I", "quantity_tabs"),
             ("J", "status"),
             ("K", "remarks"),
+            ("L", "shift"),
         ]
         
         WORKSHEET_NAME = "COMPRESSION"
@@ -335,6 +339,7 @@ class ExcelManager:
             ("I", "stop_time"),
             ("K", "status"),
             ("L", "remarks"),
+            ("M", "shift"),
         ]
         
         WORKSHEET_NAME = "DISPENSING"
@@ -361,6 +366,7 @@ class ExcelManager:
             ("L", "officer"),
             ("M", "status"),
             ("N", "remarks"),
+            ("O", "shift"),
         ]
         
         WORKSHEET_NAME = "FILLING"
@@ -385,6 +391,7 @@ class ExcelManager:
             ("I", "powder_percent"),
             ("J", "status"),
             ("K", "remarks"),
+            ("L", "shift"),
         ]
         
         WORKSHEET_NAME = "GRANULATION"
@@ -413,6 +420,7 @@ class ExcelManager:
             ("M", "officer"),
             ("N", "status"),
             ("O", "remarks"),
+            ("P", "shift"),
         ]
         
         WORKSHEET_NAME = "OVERPRINTING"
@@ -438,6 +446,7 @@ class ExcelManager:
             ("J", "officer"),
             ("K", "status"),
             ("L", "remarks"),
+            ("M", "shift"),
         ]
         
         WORKSHEET_NAME = "PACKAGING"
@@ -463,6 +472,7 @@ class ExcelManager:
             ("J", "quantity_kg"),
             ("K", "status"),
             ("L", "remarks"),
+            ("M", "shift"),
         ]
         
         WORKSHEET_NAME = "SIFTING"

@@ -85,6 +85,39 @@ class DropboxConflictError(DropboxError):
     """Raised when the remote workbook changed after it was downloaded."""
 
 
+class DropboxFileLockedError(DropboxError):
+    """Raised when Dropbox reports that the workbook is locked for editing."""
+
+    def __init__(
+        self,
+        *,
+        remote_path: str,
+        operation: str,
+        lockholder_name: str | None,
+        is_lockholder: bool | None,
+    ) -> None:
+        self.remote_path = remote_path
+        self.operation = operation
+        self.lockholder_name = lockholder_name
+        self.is_lockholder = is_lockholder
+
+        if lockholder_name:
+            holder = repr(lockholder_name)
+            if is_lockholder:
+                holder += " (the Dropbox account authorized for DEApp)"
+        elif is_lockholder:
+            holder = "the Dropbox account authorized for DEApp"
+        else:
+            holder = "an unidentified Dropbox user"
+
+        super().__init__(
+            f"DEApp cannot {operation} the Dropbox workbook {remote_path!r}: "
+            f"it is locked for editing by {holder}. Ask the lock holder to "
+            "unlock editing in Dropbox and close the workbook in Excel if it "
+            "is open. Closing Excel alone may not release a Dropbox lock."
+        )
+
+
 class DropboxUploadOutcomeUnknown(DropboxError):
     """Raised when the upload request may have committed but its reply was lost."""
 

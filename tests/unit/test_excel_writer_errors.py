@@ -74,9 +74,15 @@ def test_close_failure_still_closes_workbook_and_excel_app() -> None:
     assert manager._closed
 
 
-def test_unimplemented_record_writer_fails_explicitly() -> None:
-    """Unimplemented record types cannot silently appear to succeed."""
+def test_coating_writer_delegates_to_the_shared_record_writer() -> None:
+    """The implemented coating writer uses the shared table-writing path."""
     manager = ExcelManager.__new__(ExcelManager)
+    record = SimpleNamespace()
+    recorded_call: dict[str, object] = {}
+    manager._write_record = lambda **kwargs: recorded_call.update(kwargs)
 
-    with pytest.raises(ExcelWriteError, match="not implemented"):
-        manager.write_coating_record(SimpleNamespace())
+    manager.write_coating_record(record)
+
+    assert recorded_call["record"] is record
+    assert recorded_call["ws_name"] == "COATING"
+    assert recorded_call["table_name"] == "Table715"

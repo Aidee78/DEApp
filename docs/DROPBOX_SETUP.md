@@ -64,6 +64,31 @@ remain enabled. See the [workflow and state guide](WORKFLOW_AND_STATE.md).
 The SDK's single-request upload is limited to 150 MiB; larger workbooks require
 an upload-session implementation, which is not included yet.
 
+## Dropbox file-lock detection
+
+Before downloading and before uploading, DEApp checks Dropbox metadata for an
+active file lock. It also inspects metadata returned by the download and checks
+the current lock status after Dropbox rejects an upload, covering locks that
+appear between the preflight check and transfer. If a lock is reported,
+`DropboxFileLockedError` stops processing and names the lock holder when
+Dropbox provides a display name. A definite lock rejection during upload clears
+the pending-upload journal but does not advance the processing checkpoint. If
+recovery cannot download a locked workbook, its pending journal remains for a
+later run.
+
+This detects Dropbox's explicit file-lock feature. It does not detect whether a
+user merely has the workbook open in Excel. The message asks the lock holder to
+unlock editing in Dropbox and close Excel if the workbook is open; closing Excel
+alone may not release a Dropbox lock. See [Dropbox's file-locking
+requirements](https://help.dropbox.com/organize/file-locking).
+
+Dropbox associates the lock with the Dropbox account identity, not a particular
+DEApp process. Two installations authorized as the same Dropbox account must
+not rely on file-lock detection as their only concurrency control. DEApp does
+not acquire or release Dropbox locks. Automatic lock acquisition and release
+remain future work; if added, crash and uncertain-upload recovery must be
+defined and tested against the test workbook first.
+
 The command-line runner constructs the production workflow using the configured
 production workbook path. Live integration verification remains outstanding.
 Do not point an integration run at the production workbook; use

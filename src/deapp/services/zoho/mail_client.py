@@ -126,6 +126,13 @@ class ZohoMailClient:
 
         messages: list[dict[str, object]] = []
         start_index = 1
+        page_count = 0
+
+        logger.info(
+            "Searching Zoho messages: date_range=[%s, %s].",
+            start_date.isoformat(),
+            end_date.isoformat(),
+        )
 
         while True:
             payload = self._request_json(
@@ -138,6 +145,7 @@ class ZohoMailClient:
                 },
             )
             page = payload.get("data", [])
+            page_count += 1
 
             if not isinstance(page, list):
                 raise ZohoMailError(
@@ -159,8 +167,12 @@ class ZohoMailClient:
             start_index += page_size
 
         logger.info(
-            "Retrieved %s candidate Zoho messages for the requested dates.",
+            "Zoho search complete: date_range=[%s, %s], candidate_messages=%d, "
+            "pages=%d.",
+            start_date.isoformat(),
+            end_date.isoformat(),
             len(messages),
+            page_count,
         )
         return messages
 
@@ -257,6 +269,13 @@ class ZohoMailClient:
                     or response.status_code >= 500
                 ):
                     if attempt < self._max_attempts:
+                        logger.warning(
+                            "Zoho API returned a retryable HTTP status: "
+                            "status=%d attempt=%d/%d.",
+                            response.status_code,
+                            attempt,
+                            self._max_attempts,
+                        )
                         self._sleep_before_retry(response)
                         continue
 
@@ -293,6 +312,13 @@ class ZohoMailClient:
                     raise ZohoMailError(
                         "Zoho Mail request failed after transient network errors."
                     ) from exc
+                logger.warning(
+                    "Zoho API network request failed; retrying: "
+                    "error_type=%s attempt=%d/%d.",
+                    type(exc).__name__,
+                    attempt,
+                    self._max_attempts,
+                )
                 time.sleep(self._retry_delay_seconds)
             except ZohoAuthenticationError as exc:
                 raise ZohoMailError(

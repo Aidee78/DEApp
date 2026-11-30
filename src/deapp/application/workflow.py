@@ -7,7 +7,11 @@ from pathlib import Path
 import tempfile
 from uuid import uuid4
 
-from deapp.application.exceptions import DropboxConflictError, WorkflowError
+from deapp.application.exceptions import (
+    DropboxConflictError,
+    DropboxFileLockedError,
+    WorkflowError,
+)
 from deapp.models.extracted_data import ReportExtractedData
 from deapp.parsers.report_parser import parse_production_activities
 from deapp.services.dropbox.client import DropboxClient, dropbox_content_hash
@@ -53,6 +57,16 @@ class RunResult:
         ).date()
 
 
+@dataclass(frozen=True, slots=True)
+class PendingUploadDiscarded:
+    """Describe a divergent remote workbook accepted after discarding a journal."""
+
+    pending: PendingUpload
+    state: ExecutionState
+    remote_revision: str
+    remote_content_hash: str
+
+
 @dataclass(slots=True)
 class WorkflowDependencies:
     """External services and durable state used by the workflow."""
@@ -67,15 +81,17 @@ class WorkflowDependencies:
 def run_workflow(
     interval: CutoffInterval,
     dependencies: WorkflowDependencies,
-) -> RunResult:
+) -> RunResult | PendingUploadDiscarded:
     """Process one half-open UTC interval and commit state only after upload.
 
     An existing pending upload is reconciled first. A matching remote content
     hash completes its checkpoint; an unchanged base revision safely retries
-    the saved interval; any other remote state stops for manual reconciliation.
+    the saved interval; a divergent remote workbook causes the pending run to
+    be discarded and the checkpoint to advance to at least the interval end.
     """
     state = dependencies.initial_state
     active_interval = interval
+    interval_source = "requested"
     if state.pending_upload is not None:
         # there is no pending upload
         recovery = reconcile_pending_upload(
@@ -85,6 +101,9 @@ def run_workflow(
         )
         if isinstance(recovery, RunResult):
             # the pending upload had been successful but was not confirmed on the first run. It is now confirmed.
+            return recovery
+        if isinstance(recovery, PendingUploadDiscarded):
+            # Do not replay an interval after accepting a divergent remote file.
             return recovery
 
         # the pending upload was not present remotely, so we
@@ -101,7 +120,28 @@ def run_workflow(
             end_utc=pending.end_cutoff_utc,
             advances_checkpoint=pending.advances_checkpoint,
         )
+        interval_source = f"pending_retry:{pending.run_id}"
 
+    logger.info(
+        "Workflow interval started: source=%s interval_utc=[%s, %s) "
+        "interval_wat_dates=%s..%s advances_checkpoint=%s "
+        "checkpoint_before_utc=%s.",
+        interval_source,
+        active_interval.start_utc.astimezone(UTC).isoformat(),
+        active_interval.end_utc.astimezone(UTC).isoformat(),
+        active_interval.start_utc.astimezone(BUSINESS_TIMEZONE).date(),
+        (active_interval.end_utc - timedelta(microseconds=1))
+        .astimezone(BUSINESS_TIMEZONE)
+        .date(),
+        active_interval.advances_checkpoint,
+        _format_cutoff(state.last_successful_cutoff_utc),
+    )
+
+    logger.info(
+        "Retrieving target Zoho reports for interval_utc=[%s, %s).",
+        active_interval.start_utc.astimezone(UTC).isoformat(),
+        active_interval.end_utc.astimezone(UTC).isoformat(),
+    )
     records_by_type, message_count = _fetch_and_convert(
         dependencies.mail,
         dependencies.account_id,
@@ -110,17 +150,55 @@ def run_workflow(
     )
     
     record_count = sum(len(records) for records in records_by_type.values())
+    logger.info(
+        "Zoho extraction and conversion complete: interval_utc=[%s, %s) "
+        "messages_processed=%d records_prepared=%d records_by_workbook_type={%s}.",
+        active_interval.start_utc.astimezone(UTC).isoformat(),
+        active_interval.end_utc.astimezone(UTC).isoformat(),
+        message_count,
+        record_count,
+        ", ".join(
+            f"{record_type}={len(records)}"
+            for record_type, records in records_by_type.items()
+        ),
+    )
     if record_count == 0:
+        logger.error(
+            "No workbook records were prepared for interval_utc=[%s, %s); "
+            "Dropbox will not be modified.",
+            active_interval.start_utc.astimezone(UTC).isoformat(),
+            active_interval.end_utc.astimezone(UTC).isoformat(),
+        )
         raise WorkflowError(
             "No Excel records were prepared; the workbook was not changed."
         )
 
     with tempfile.TemporaryDirectory(prefix="deapp-workbook-") as folder:
         local_workbook = Path(folder) / "workbook.xlsx"
+        logger.info(
+            "Downloading Dropbox workbook for interval_utc=[%s, %s).",
+            active_interval.start_utc.astimezone(UTC).isoformat(),
+            active_interval.end_utc.astimezone(UTC).isoformat(),
+        )
         snapshot = dependencies.dropbox.download_workbook(local_workbook)
+        logger.info(
+            "Dropbox workbook downloaded: base_revision=%s base_content_hash=%s.",
+            snapshot.revision,
+            snapshot.content_hash,
+        )
+        logger.info("Validating downloaded local workbook.")
         validate_workbook(local_workbook)
+        logger.info("Downloaded local workbook validation succeeded.")
+        logger.info(
+            "Updating local workbook: interval_utc=[%s, %s) record_count=%d.",
+            active_interval.start_utc.astimezone(UTC).isoformat(),
+            active_interval.end_utc.astimezone(UTC).isoformat(),
+            record_count,
+        )
         update_workbook(local_workbook, records_by_type)
+        logger.info("Local workbook update completed; validating saved workbook.")
         validate_workbook(local_workbook)
+        logger.info("Updated local workbook validation succeeded.")
 
         candidate_hash = dropbox_content_hash(local_workbook.read_bytes())
         pending = PendingUpload(
@@ -140,7 +218,27 @@ def run_workflow(
             dependencies.state_file,
             ExecutionState(state.last_successful_cutoff_utc, pending),
         )
+        logger.info(
+            "Pending Dropbox upload journal persisted: run_id=%s "
+            "interval_utc=[%s, %s) base_revision=%s candidate_content_hash=%s "
+            "advances_checkpoint=%s checkpoint_before_utc=%s.",
+            pending.run_id,
+            pending.start_cutoff_utc.isoformat(),
+            pending.end_cutoff_utc.isoformat(),
+            pending.base_revision,
+            pending.candidate_content_hash,
+            pending.advances_checkpoint,
+            _format_cutoff(state.last_successful_cutoff_utc),
+        )
         try:
+            logger.info(
+                "Uploading validated workbook to Dropbox: run_id=%s "
+                "interval_utc=[%s, %s) expected_base_revision=%s.",
+                pending.run_id,
+                pending.start_cutoff_utc.isoformat(),
+                pending.end_cutoff_utc.isoformat(),
+                snapshot.revision,
+            )
             receipt = dependencies.dropbox.upload_workbook(
                 local_workbook,
                 snapshot,
@@ -148,6 +246,33 @@ def run_workflow(
             )
         except DropboxConflictError:
             # Dropbox definitively rejected the stale-revision write.
+            logger.error(
+                "Dropbox rejected the conditional upload because its workbook "
+                "revision changed: run_id=%s interval_utc=[%s, %s) "
+                "expected_base_revision=%s checkpoint_remains_utc=%s.",
+                pending.run_id,
+                pending.start_cutoff_utc.isoformat(),
+                pending.end_cutoff_utc.isoformat(),
+                snapshot.revision,
+                _format_cutoff(state.last_successful_cutoff_utc),
+            )
+            write_execution_state(
+                dependencies.state_file,
+                ExecutionState(state.last_successful_cutoff_utc, None),
+            )
+            raise
+        except DropboxFileLockedError as error:
+            # A lock is a definite rejection; Dropbox did not accept the upload.
+            logger.error(
+                "Dropbox rejected workbook upload because it is locked: "
+                "run_id=%s interval_utc=[%s, %s) lockholder=%s "
+                "checkpoint_remains_utc=%s.",
+                pending.run_id,
+                pending.start_cutoff_utc.isoformat(),
+                pending.end_cutoff_utc.isoformat(),
+                error.lockholder_name or "unknown",
+                _format_cutoff(state.last_successful_cutoff_utc),
+            )
             write_execution_state(
                 dependencies.state_file,
                 ExecutionState(state.last_successful_cutoff_utc, None),
@@ -164,10 +289,18 @@ def run_workflow(
         ExecutionState(committed_cutoff, None),
     )
     logger.info(
-        "Uploaded workbook revision %s after processing %d messages and %d records.",
+        "Dropbox upload confirmed and execution state committed: "
+        "interval_utc=[%s, %s) uploaded_revision=%s messages_processed=%d "
+        "records_prepared=%d checkpoint_before_utc=%s checkpoint_after_utc=%s "
+        "checkpoint_advanced=%s pending_upload_cleared=true.",
+        active_interval.start_utc.astimezone(UTC).isoformat(),
+        active_interval.end_utc.astimezone(UTC).isoformat(),
         receipt.revision,
         message_count,
         record_count,
+        _format_cutoff(state.last_successful_cutoff_utc),
+        _format_cutoff(committed_cutoff),
+        active_interval.advances_checkpoint,
     )
     return RunResult(
         start_cutoff_utc=active_interval.start_utc,
@@ -182,7 +315,7 @@ def reconcile_pending_upload(
     state: ExecutionState,
     dropbox: DropboxClient,
     state_file: Path,
-) -> ExecutionState | RunResult:
+) -> ExecutionState | RunResult | PendingUploadDiscarded:
     """Resolve a journaled upload before DEApp retrieves more Zoho mail."""
     pending = state.pending_upload
     if pending is None:
@@ -206,8 +339,17 @@ def reconcile_pending_upload(
             ExecutionState(cutoff, None),
         )
         logger.info(
-            "Reconciled pending Dropbox upload %s from remote content.",
+            "Pending upload confirmed from remote candidate content: "
+            "run_id=%s interval_utc=[%s, %s) remote_revision=%s "
+            "checkpoint_before_utc=%s checkpoint_after_utc=%s "
+            "checkpoint_advanced=%s pending_upload_cleared=true.",
             pending.run_id,
+            pending.start_cutoff_utc.isoformat(),
+            pending.end_cutoff_utc.isoformat(),
+            current.revision,
+            _format_cutoff(state.last_successful_cutoff_utc),
+            _format_cutoff(cutoff),
+            pending.advances_checkpoint,
         )
         # since the upload was actually successful, then we return the RunResult
         return RunResult(
@@ -229,15 +371,56 @@ def reconcile_pending_upload(
 
         write_execution_state(state_file, cleared)
         logger.warning(
-            "Pending Dropbox upload %s was not present remotely; retrying its interval.",
+            "Pending upload was not applied remotely; the base workbook is "
+            "unchanged and the exact interval can be retried: run_id=%s "
+            "interval_utc=[%s, %s) remote_revision=%s checkpoint_unchanged_utc=%s.",
             pending.run_id,
+            pending.start_cutoff_utc.isoformat(),
+            pending.end_cutoff_utc.isoformat(),
+            current.revision,
+            _format_cutoff(state.last_successful_cutoff_utc),
         )
         return cleared
 
-    raise WorkflowError(
-        "DEApp found a pending Dropbox upload, but the remote workbook matches "
-        "neither its saved base nor candidate. The workbook and processing "
-        "cutoff were left untouched; inspect Dropbox before continuing."
+    # A divergent remote workbook is adopted as authoritative. Advance beyond
+    # the discarded interval, while keeping the checkpoint monotonic when a
+    # historical manual interval ends before the existing checkpoint.
+    checkpoint = pending.end_cutoff_utc
+    if (
+        state.last_successful_cutoff_utc is not None
+        and state.last_successful_cutoff_utc > checkpoint
+    ):
+        checkpoint = state.last_successful_cutoff_utc
+    discarded_state = ExecutionState(checkpoint, None)
+    write_execution_state(state_file, discarded_state)
+    logger.warning(
+        "Pending Dropbox upload discarded because the remote workbook matches "
+        "neither its saved base nor candidate. The current remote workbook is "
+        "now authoritative and will be used as the base for future updates; "
+        "the pending interval will not be retried. Its records may be missing "
+        "or may already be present remotely. run_id=%s interval_utc=[%s, %s) "
+        "records_prepared=%d remote_revision=%s base_revision=%s "
+        "remote_content_hash=%s base_content_hash=%s "
+        "candidate_content_hash=%s original_advances_checkpoint=%s "
+        "checkpoint_before_utc=%s checkpoint_after_utc=%s.",
+        pending.run_id,
+        pending.start_cutoff_utc.isoformat(),
+        pending.end_cutoff_utc.isoformat(),
+        pending.records_prepared,
+        current.revision,
+        pending.base_revision,
+        current.content_hash,
+        pending.base_content_hash,
+        pending.candidate_content_hash,
+        pending.advances_checkpoint,
+        _format_cutoff(state.last_successful_cutoff_utc),
+        _format_cutoff(checkpoint),
+    )
+    return PendingUploadDiscarded(
+        pending=pending,
+        state=discarded_state,
+        remote_revision=current.revision,
+        remote_content_hash=current.content_hash,
     )
 
 
@@ -258,7 +441,7 @@ def _fetch_and_convert(
         "processing report": [],
         "store packaging report": [],
     }
-    messages_in_interval: list[tuple[str, ZohoMessage]] = []
+    messages_in_interval: list[tuple[str, ZohoMessage, datetime]] = []
 
     processing_day = start_day
     while processing_day <= end_day:
@@ -271,28 +454,80 @@ def _fetch_and_convert(
         for type_name, messages in grouped.items():
             for message in messages:
                 if message.received_at is None:
+                    logger.error(
+                        "Selected Zoho report has no received timestamp: "
+                        "processing_date=%s report_type=%s subject=%r.",
+                        processing_day.isoformat(),
+                        type_name,
+                        message.subject,
+                    )
                     raise WorkflowError(
                         "A selected Zoho message has no received timestamp."
                     )
                 received_at = message.received_at.astimezone(UTC)
                 if start_utc <= received_at < end_utc:
                     # to select the mails that are within the time
-                    messages_in_interval.append((type_name, message))
+                    messages_in_interval.append(
+                        (type_name, message, received_at)
+                    )
+                    logger.info(
+                        "Zoho report selected for processing: processing_date=%s "
+                        "report_type=%s subject=%r received_at_utc=%s "
+                        "interval_utc=[%s, %s).",
+                        processing_day.isoformat(),
+                        type_name,
+                        message.subject,
+                        received_at.isoformat(),
+                        start_utc.astimezone(UTC).isoformat(),
+                        end_utc.astimezone(UTC).isoformat(),
+                    )
+                else:
+                    logger.debug(
+                        "Subject-matched Zoho message excluded by exact cutoff: "
+                        "processing_date=%s report_type=%s subject=%r "
+                        "received_at_utc=%s interval_utc=[%s, %s).",
+                        processing_day.isoformat(),
+                        type_name,
+                        message.subject,
+                        received_at.isoformat(),
+                        start_utc.astimezone(UTC).isoformat(),
+                        end_utc.astimezone(UTC).isoformat(),
+                    )
 
         processing_day += timedelta(days=1)
 
     if not messages_in_interval:
+        logger.error(
+            "No target Zoho messages fell inside interval_utc=[%s, %s); "
+            "no workbook changes will be made.",
+            start_utc.astimezone(UTC).isoformat(),
+            end_utc.astimezone(UTC).isoformat(),
+        )
         raise WorkflowError(
             "No target Zoho messages were found in the requested cutoff interval."
         )
 
-    for type_name, message in messages_in_interval:
+    for type_name, message, received_at in messages_in_interval:
+        logger.info(
+            "Parsing selected Zoho report: report_type=%s subject=%r "
+            "received_at_utc=%s.",
+            type_name,
+            message.subject,
+            received_at.isoformat(),
+        )
         report = parse_production_activities(
             message.content,
             subject=message.subject,
-            received_at=message.received_at,
+            received_at=received_at,
         )
         if not report.data:
+            logger.error(
+                "Selected Zoho report produced no report tables: "
+                "report_type=%s subject=%r received_at_utc=%s.",
+                type_name,
+                message.subject,
+                received_at.isoformat(),
+            )
             raise WorkflowError(
                 f"DEApp found no report tables in a {type_name} message."
             )
@@ -316,4 +551,16 @@ def _fetch_and_convert(
         "packaging": converter.get_packaging_records(),
         "sifting": converter.get_sifting_records(),
     }
+    logger.info(
+        "Workbook record conversion complete: records_by_type={%s}.",
+        ", ".join(
+            f"{record_type}={len(records)}"
+            for record_type, records in records_by_type.items()
+        ),
+    )
     return records_by_type, len(messages_in_interval)
+
+
+def _format_cutoff(value: datetime | None) -> str:
+    """Render a state cutoff as an explicit UTC timestamp for diagnostic logs."""
+    return "none" if value is None else value.astimezone(UTC).isoformat()

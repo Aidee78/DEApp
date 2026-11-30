@@ -15,6 +15,7 @@ from deapp.config.secret_store import load_environment
 from deapp.models.extracted_data import ReportExtractedData
 from deapp.parsers.report_parser import parse_production_activities
 from deapp.services.excel.converter import Converter
+from deapp.services.excel.workbook import validate_workbook
 from deapp.services.excel_writer.writer import ExcelManager
 from deapp.services.zoho.authentication import ZohoAuthenticator
 from deapp.services.zoho.mail_client import ZohoMailClient
@@ -35,22 +36,22 @@ ROOT_WORKBOOK = Path(
 ).resolve()
 
 RECORD_WRITERS = (
-    ("blending", "write_blending_record", "BLENDING", "Table7", "M"),
-    ("blistering", "write_blistering_record", "BLISTERING", "Table20", "L"),
-    ("coating", "write_coating_record", "COATING", "Table715", "K"),
-    ("compression", "write_compression_record", "COMPRESSION", "Table16", "K"),
-    ("dispensing", "write_dispensing_record", "DISPENSING", "Table5", "L"),
-    ("filling", "write_filling_record", "FILLING", "Table18", "N"),
-    ("granulation", "write_granulation_record", "GRANULATION", "Table13", "K"),
+    ("blending", "write_blending_record", "BLENDING", "Table7", "N"),
+    ("blistering", "write_blistering_record", "BLISTERING", "Table20", "M"),
+    ("coating", "write_coating_record", "COATING", "Table715", "L"),
+    ("compression", "write_compression_record", "COMPRESSION", "Table16", "L"),
+    ("dispensing", "write_dispensing_record", "DISPENSING", "Table5", "M"),
+    ("filling", "write_filling_record", "FILLING", "Table18", "O"),
+    ("granulation", "write_granulation_record", "GRANULATION", "Table13", "L"),
     (
         "overprinting",
         "write_overprinting_record",
         "OVERPRINTING",
         "Table21",
-        "O",
+        "P",
     ),
-    ("packaging", "write_packaging_record", "PACKAGING", "Table17", "L"),
-    ("sifting", "write_sifting_record", "SIFTING", "Table6", "L"),
+    ("packaging", "write_packaging_record", "PACKAGING", "Table17", "M"),
+    ("sifting", "write_sifting_record", "SIFTING", "Table6", "M"),
 )
 
 
@@ -103,6 +104,7 @@ def test_live_zoho_records_are_written_to_root_workbook() -> None:
         pytest.fail(f"Root test workbook not found: {ROOT_WORKBOOK}")
 
     _assert_root_workbook_is_closed(ROOT_WORKBOOK)
+    validate_workbook(ROOT_WORKBOOK)
 
     try:
         processing_date = date.fromisoformat(date_text)

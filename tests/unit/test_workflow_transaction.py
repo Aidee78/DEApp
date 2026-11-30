@@ -13,6 +13,7 @@ from deapp.application.exceptions import (
     WorkflowError,
 )
 from deapp.application.workflow import (
+    PendingUploadDiscarded,
     WorkflowDependencies,
     reconcile_pending_upload,
     run_workflow,
@@ -255,19 +256,19 @@ class PendingRecoveryTests(TestCase):
         self.assertEqual(saved.last_successful_cutoff_utc, self.checkpoint)
         self.assertIsNone(saved.pending_upload)
 
-    def test_neither_match_stops_and_leaves_state_untouched(self) -> None:
+    def test_neither_match_discards_pending_and_advances_checkpoint(self) -> None:
         dropbox = FakeDropbox(OTHER_BYTES, "rev-other")
 
-        with self.assertRaises(WorkflowError):
-            reconcile_pending_upload(
-                self.state,
-                dropbox,
-                self.state_file,
-            )
+        result = reconcile_pending_upload(
+            self.state,
+            dropbox,
+            self.state_file,
+        )
 
         saved = read_execution_state(self.state_file)
-        self.assertEqual(saved.last_successful_cutoff_utc, self.checkpoint)
-        self.assertEqual(saved.pending_upload, self.pending)
+        self.assertIsInstance(result, PendingUploadDiscarded)
+        self.assertEqual(saved.last_successful_cutoff_utc, END)
+        self.assertIsNone(saved.pending_upload)
         self.assertEqual(dropbox.upload_calls, 0)
 
 

@@ -64,8 +64,13 @@ The production workflow performs these steps in order:
 
 Any failure before upload leaves the remote workbook and successful cutoff
 unchanged. An upload conflict clears the pending record because Dropbox
-definitively rejected that stale-revision write. An upload/network error with
-no definite result leaves the record in place; the cutoff is not advanced.
+definitively rejected that stale-revision write. A confirmed Dropbox file lock
+also clears the pending record after the rejected upload; the cutoff is not
+advanced. If a lock prevents download during pending-upload recovery, the
+pending record stays in place for a later run. An upload/network error with no
+definite result leaves the record in place; the cutoff is not advanced at that
+time. A later reconciliation may advance it under the divergent-remote rule
+below.
 
 ## Recovering an uncertain upload
 
@@ -75,9 +80,18 @@ revision and content hash with the journal:
 
 | Remote workbook | DEApp action |
 | --- | --- |
-| Content hash matches the saved candidate | Treat the upload as committed, advance the checkpoint if this run was automatic, clear pending state, and do not append the records again. |
+| Content hash matches the saved candidate | Treat the upload as committed, advance the checkpoint if the saved interval was automatic, clear pending state, and do not append the records again. |
 | Revision and content hash both match the saved base | Treat the upload as not applied, clear the journal, and retry the exact saved interval against a fresh local download. |
-| Matches neither base nor candidate | Stop without changing the workbook or cutoff. Inspect Dropbox and reconcile manually before running again. |
+| Matches neither base nor candidate | Treat the current remote workbook as authoritative, warn that the saved interval is being discarded and will not be retried, clear the pending journal, and advance the checkpoint to at least the end of that interval. Do not overwrite the current remote workbook during reconciliation. |
+
+The mismatch case means DEApp cannot establish whether the pending records
+made it into the current workbook. They may be missing or may already be
+present. The automatic checkpoint moves forward so a later automatic run can
+start after the discarded interval; the checkpoint never moves backwards if a
+historical manual interval ends before it. Review the workbook and run a
+specific manual range only if the records need to be applied again. A manual
+invocation that encounters a discarded pending upload stops after reporting
+the discard; it does not also process its requested date range.
 
 This recovery addresses a lost response after Dropbox may have received the
 file. It does not deduplicate workbook rows already present for other reasons;
@@ -89,22 +103,58 @@ reconciliation journal to establish the outcome. Automatic SDK retries for
 silently replayed before this recovery logic can inspect Dropbox. Rate-limit
 retries remain enabled.
 
-### Planned: continue automatic processing after recovery
+### Automatic continuation after recovery
 
-This behavior is **not implemented yet**. Currently, when an automatic
-invocation confirms that a pending upload was committed, it completes that
-invocation without processing a new interval. The intended follow-up is for an
-invocation with no explicit `--start-date` or `--end-date` to process the next
-automatic interval in the same invocation after recovery. If Dropbox still
-matches the saved base, DEApp must first retry and successfully upload the
-saved interval, then continue from the resulting checkpoint. Invocations with
-explicit date arguments should not start an additional interval. The follow-up
-interval must begin at the latest committed UTC checkpoint so the recovered or
-retried interval is not repeated. See Phase 6 in the development plan.
+For an automatic invocation, DEApp resolves the pending upload first. If the
+remote candidate is confirmed, it continues from the committed checkpoint. If
+the remote workbook still matches the saved base, DEApp retries the saved
+interval and continues only after that upload succeeds. If the remote workbook
+matches neither, DEApp discards the pending transaction, advances the
+checkpoint past its interval, and continues with the next automatic interval
+from the current remote workbook. The next interval ends at the cutoff
+captured when the invocation started. An invocation with explicit date
+arguments resolves the pending upload and then returns without starting a
+second interval.
+
+## Reading workflow logs
+
+Log timestamps end in `Z` and are UTC. Workflow messages include the exact
+half-open UTC interval (`[start, end)`), the WAT dates touched by that interval,
+whether it advances the automatic checkpoint, and the checkpoint before and
+after the Dropbox transaction. Zoho search and selection entries include the
+date searched, result counts, and the subject and UTC received time of each
+target report actually processed. Dropbox entries include the configured file
+path, revision, and content hashes used to track the conditional upload and
+pending-upload recovery. Email bodies, credentials, and tokens are not logged.
 
 ## Operational boundary
 
 The Phase 6 workflow is implemented but has not been integration-verified as
-part of this change. The Phase 7 application lock is not integrated yet, so
-concurrent production runs are not protected. Do not schedule unattended
-production execution until the workflow is verified and the lock is in place.
+part of this change. The production runner now acquires a Windows application
+lock before reading execution state and holds it through pending-upload
+recovery, Dropbox workbook processing, and checkpoint updates. Do not schedule
+unattended production execution until the workflow and concurrent-run behavior
+have been verified.
+
+## Single-instance application lock
+
+The production runner uses `deapp.lock` in the same directory as the configured
+state file. Runs that share this state directory therefore contend for the same
+lock. DEApp opens the lock file and asks Windows to lock byte zero without
+waiting. If another process owns that byte, the new process exits with an
+`InstanceAlreadyRunningError` before it reads state or contacts Zoho or
+Dropbox. Other lock-file access failures stop the run with a `LockError`.
+
+The lock is held for the complete production run, including pending-upload
+reconciliation and the Dropbox transaction. The operating-system lock is
+released when DEApp exits or closes its handle. The `deapp.lock` file may remain
+on disk; its existence does not indicate an active run. No marker byte is
+written: every process locks the same byte, and Windows supports locking a
+region that extends beyond the current end of the file. This avoids a race
+between two processes trying to initialize an empty lock file.
+
+Processes must use the same configured state directory to coordinate through
+this lock. Separate installations or configurations with different state
+directories have different lock files and do not block each other. Direct
+calls to lower-level workflow functions do not acquire this production lock;
+the supported application entry point is `python -m deapp`.

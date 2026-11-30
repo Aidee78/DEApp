@@ -31,3 +31,27 @@ Timestamps outside both windows do not change the report shift or its flag.
 Missing or unclear report shifts are also left at their existing parsed value
 and flag. When the resolved shift has flag `3`, every time field in the record
 inherits flag `3` while retaining its parsed value.
+
+## Writing shift values to Excel
+
+Every converted activity record carries its resolved shift. The Excel writer
+writes that value into the `SHIFT` column of the corresponding activity table.
+The workbook schema currently places those columns as follows:
+
+| Worksheet | Table | `SHIFT` column |
+| --- | --- | --- |
+| `BLENDING` | `Table7` | N |
+| `BLISTERING` | `Table20` | M |
+| `COATING` | `Table715` | L |
+| `COMPRESSION` | `Table16` | L |
+| `DISPENSING` | `Table5` | M |
+| `FILLING` | `Table18` | O |
+| `GRANULATION` | `Table13` | L |
+| `OVERPRINTING` | `Table21` | P |
+| `PACKAGING` | `Table17` | M |
+| `SIFTING` | `Table6` | M |
+
+Workbook validation checks that each expected `SHIFT` header is present in its
+configured column before DEApp writes records. If a workbook uses a different
+layout, update the writer mappings and this table together; DEApp should stop
+before writing rather than place a value under an unrelated heading.

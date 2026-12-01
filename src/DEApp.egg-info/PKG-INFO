@@ -15,6 +15,7 @@ Requires-Dist: tzdata>=2024.1
 Requires-Dist: xlwings>=0.37.12
 Requires-Dist: dropbox<13,>=12.0.2
 Requires-Dist: keyring
+Requires-Dist: winotify<2,>=1.1.0
 Provides-Extra: dev
 Requires-Dist: pytest>=8.0; extra == "dev"
 Requires-Dist: pytest-cov>=5.0; extra == "dev"
@@ -22,13 +23,14 @@ Dynamic: license-file
 
 # DEApp
 
-DEApp is a Windows Python application under development. Its planned purpose is to retrieve defined emails from Zoho Mail, extract and validate their data, update an Excel workbook stored in Dropbox, and record successful runs.
+DEApp retrieves defined emails from Zoho Mail, extracts and validates their data, updates an Excel workbook stored in Dropbox, and records a successful UTC cutoff after upload confirmation. The command-line workflow is implemented; integration verification and the Phase 7 application lock are still required before unattended production use.
 
 ## Requirements
 
 - Python 3.14.7 or later
 - Windows is the target platform.
-- Microsoft Excel must be installed on the target Windows machine before using the planned `xlwings` integration. Excel automation is not part of the current configuration-only startup.
+- Microsoft Excel must be installed on the target Windows machine for the `xlwings` workbook update.
+- Configure the production workbook path in `config/config.toml` before running DEApp. The test workbook path is only for the separate integration runner.
 
 ## Setup
 
@@ -51,13 +53,23 @@ python -m deapp --end-date 2026-10-15
 python -m deapp --start-date 2026-10-01 --end-date 2026-10-15
 ```
 
+An automatic run starts from `last_successful_cutoff_utc` in `data/state.json`
+and captures its new UTC cutoff before retrieving mail. Date overrides use
+WAT calendar days; `--end-date` includes the whole named date. Later manual
+date-range runs do not move the automatic checkpoint. The first successful
+run with an explicit `--start-date` establishes the initial cutoff. The old
+date-only test state is not treated as a production cutoff. See the
+[workflow and state guide](docs/WORKFLOW_AND_STATE.md) for date boundaries,
+state initialization, and upload recovery.
+
 ## Activity-record consolidation
 
 The approved rules for consolidating extracted activity records are in the
 [activity-record consolidation guide](docs/RECORD_CONSOLIDATION.md). Records
 are grouped only when their type and the values and flags for date, shift,
-and batch number match. Workbook duplicate-row and retry behavior remains a
-separate open decision.
+and batch number match. Workbook duplicate-row behavior remains a separate
+open decision. Pending Dropbox uploads are reconciled by comparing the remote
+revision and Dropbox content hash before DEApp retries or advances the cutoff.
 
 ## Zoho authorization
 

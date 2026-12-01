@@ -7,6 +7,7 @@ from datetime import datetime, timezone
 
 from deapp.application.exceptions import ApplicationError
 from deapp.config.settings import load_settings
+from deapp.gui.status import notify_status
 from deapp.logging.logger import (
     log_exception_context,
     log_unexpected_exception,
@@ -51,6 +52,7 @@ def main() -> int:
         return 1
 
     logger.info("DEApp started.")
+    notify_status("Starting the report processing run.")
 
     try:
         # Import at runtime so startup failures reach the same error boundary.
@@ -63,10 +65,18 @@ def main() -> int:
     except ApplicationError as error:
         logger.error("DEApp stopped with an application error: %s", error)
         log_exception_context(logger, "application execution", error)
+        notify_status(
+            "The run stopped because an application error occurred. Check the DEApp log.",
+            outcome="failure",
+        )
         logger.info("DEApp stopped.")
         return 1
     except Exception as error:
         log_unexpected_exception(logger, error)
+        notify_status(
+            "The run stopped unexpectedly. Check the DEApp log.",
+            outcome="failure",
+        )
         logger.info("DEApp stopped.")
         return 1
 
@@ -92,6 +102,10 @@ def main() -> int:
             ),
         )
         logger.info("DEApp stopped after pending-upload discard.")
+        notify_status(
+            "A pending upload was discarded. Review the workbook and log before retrying.",
+            outcome="warning",
+        )
         return 0
 
     start_cutoff_utc = getattr(result, "start_cutoff_utc", None)
@@ -119,6 +133,7 @@ def main() -> int:
             result.start_date,
             result.end_date,
         )
+    notify_status("Reports were saved to Dropbox successfully.", outcome="success")
     logger.info("DEApp stopped successfully.")
     return 0
 

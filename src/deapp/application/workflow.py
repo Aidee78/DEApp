@@ -9,10 +9,13 @@ from uuid import uuid4
 
 from deapp.application.exceptions import (
     DropboxConflictError,
+    DropboxError,
     DropboxFileLockedError,
+    DropboxUploadOutcomeUnknown,
     WorkflowError,
 )
 from deapp.logging.logger import log_function_call
+from deapp.gui.status import notify_status
 from deapp.models.extracted_data import ReportExtractedData
 from deapp.parsers.report_parser import parse_production_activities
 from deapp.services.dropbox.client import DropboxClient, dropbox_content_hash
@@ -142,6 +145,7 @@ def run_workflow(
 
     with tempfile.TemporaryDirectory(prefix="deapp-workbook-") as folder:
         local_workbook = Path(folder) / "workbook.xlsx"
+        notify_status("Downloading the workbook from Dropbox.")
         logger.info(
             "Downloading Dropbox workbook for interval_utc=[%s, %s).",
             active_interval.start_utc.astimezone(UTC).isoformat(),
@@ -172,6 +176,7 @@ def run_workflow(
             len(reference_data.product_pieces_per_carton),
         )
 
+        notify_status("Retrieving reports from Zoho Mail.")
         logger.info(
             "Retrieving target Zoho reports for interval_utc=[%s, %s).",
             active_interval.start_utc.astimezone(UTC).isoformat(),
@@ -209,6 +214,7 @@ def run_workflow(
                 "No Excel records were prepared; the workbook was not changed."
             )
 
+        notify_status("Updating and validating the workbook.")
         logger.info(
             "Updating local workbook: interval_utc=[%s, %s) record_count=%d.",
             active_interval.start_utc.astimezone(UTC).isoformat(),
@@ -251,6 +257,7 @@ def run_workflow(
             _format_cutoff(state.last_successful_cutoff_utc),
         )
         try:
+            notify_status("Uploading the validated workbook to Dropbox.")
             logger.info(
                 "Uploading validated workbook to Dropbox: run_id=%s "
                 "interval_utc=[%s, %s) expected_base_revision=%s.",
@@ -291,6 +298,36 @@ def run_workflow(
                 pending.start_cutoff_utc.isoformat(),
                 pending.end_cutoff_utc.isoformat(),
                 error.lockholder_name or "unknown",
+                _format_cutoff(state.last_successful_cutoff_utc),
+            )
+            write_execution_state(
+                dependencies.state_file,
+                ExecutionState(state.last_successful_cutoff_utc, None),
+            )
+            raise
+        except DropboxUploadOutcomeUnknown:
+            # Keep the durable journal so the next run can reconcile whether
+            # Dropbox committed the upload before the response was lost.
+            logger.error(
+                "Dropbox upload outcome is unknown; retaining pending upload "
+                "journal: run_id=%s interval_utc=[%s, %s) "
+                "checkpoint_remains_utc=%s.",
+                pending.run_id,
+                pending.start_cutoff_utc.isoformat(),
+                pending.end_cutoff_utc.isoformat(),
+                _format_cutoff(state.last_successful_cutoff_utc),
+            )
+            raise
+        except DropboxError:
+            # A definite API rejection or a local pre-upload failure cannot
+            # have committed this candidate, so leave the interval retryable.
+            logger.error(
+                "Dropbox rejected the upload or it failed before sending; "
+                "clearing its pending journal without advancing state: "
+                "run_id=%s interval_utc=[%s, %s) checkpoint_remains_utc=%s.",
+                pending.run_id,
+                pending.start_cutoff_utc.isoformat(),
+                pending.end_cutoff_utc.isoformat(),
                 _format_cutoff(state.last_successful_cutoff_utc),
             )
             write_execution_state(

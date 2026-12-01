@@ -9,8 +9,9 @@ import os
 import tempfile
 
 import keyring
+import requests
 from dropbox import Dropbox
-from dropbox.exceptions import ApiError, DropboxException
+from dropbox.exceptions import ApiError, DropboxException, HttpError
 from dropbox.files import WriteMode
 from keyring.errors import KeyringError
 
@@ -18,7 +19,6 @@ from deapp.application.exceptions import (
     ConfigurationError,
     DropboxConflictError,
     DropboxError,
-    DropboxFileLockedError,
     DropboxUploadOutcomeUnknown,
 )
 from deapp.config.environment import load_secrets
@@ -130,7 +130,6 @@ class DropboxClient:
         staging_path: Path | None = None
 
         try:
-            self._assert_remote_file_unlocked(operation="download")
             destination.parent.mkdir(parents=True, exist_ok=True)
             with tempfile.NamedTemporaryFile(
                 dir=destination.parent,
@@ -148,8 +147,6 @@ class DropboxClient:
                 str(staging_path),
                 self._remote_path,
             )
-            # A lock may be set after the metadata preflight but before download.
-            self._raise_if_metadata_locked(metadata, operation="download")
             # here we check if what was have in our local copy is the same size as what is on dropbox.
             if staging_path.stat().st_size != metadata.size:
                 raise DropboxError(
@@ -183,9 +180,6 @@ class DropboxClient:
                 revision=metadata.rev,
                 content_hash=local_hash,
             )
-        except DropboxFileLockedError:
-            # The detailed holder-aware message was logged when the error was built.
-            raise
         except DropboxError as error:
             logger.error(
                 "Dropbox workbook download validation failed: path=%s "
@@ -202,12 +196,6 @@ class DropboxClient:
                 get_http_status_code(error) or "unavailable",
                 error.request_id,
             )
-            if _is_locked_lookup_error(error):
-                lock_info = self._read_lock_info_after_api_error()
-                raise self._file_locked_error(
-                    operation="download",
-                    lock_info=lock_info,
-                ) from error
             logger.error(
                 "Dropbox workbook download API request failed: path=%s "
                 "error_type=%s http_status=%s request_id=%s.",
@@ -294,10 +282,6 @@ class DropboxClient:
                 "The local workbook changed after it was validated."
             )
 
-        # Check just before upload. The rejection handler checks again to cover
-        # a lock created between this preflight and Dropbox's write request.
-        self._assert_remote_file_unlocked(operation="upload")
-
         try:
             logger.info(
                 "Starting conditional Dropbox workbook upload: path=%s "
@@ -317,20 +301,12 @@ class DropboxClient:
         except ApiError as error:
             logger.error(
                 "Dropbox workbook upload returned an endpoint API error: "
-                "path=%s http_status=%s request_id=%s.",
+                "path=%s http_status=%s api_error=%s request_id=%s.",
                 self._remote_path,
                 get_http_status_code(error) or "unavailable",
+                _upload_api_error_tag(error),
                 error.request_id,
             )
-            # Dropbox does not expose a dedicated locked-file upload error in
-            # every write-error variant. Re-read metadata after a definite API
-            # rejection so a newly acquired lock can still be identified.
-            lock_info = self._read_lock_info_after_api_error()
-            if lock_info is not None or _is_locked_lookup_error(error):
-                raise self._file_locked_error(
-                    operation="upload",
-                    lock_info=lock_info,
-                ) from error
             if _is_revision_conflict(error):
                 logger.warning(
                     "Dropbox rejected workbook upload because the remote "
@@ -356,7 +332,25 @@ class DropboxClient:
                 error.request_id,
             )
             raise DropboxError("Dropbox workbook upload failed.") from error
-        except DropboxException as error:
+        except HttpError as error:
+            status_code = get_http_status_code(error)
+            logger.error(
+                "Dropbox workbook upload returned an HTTP error: path=%s "
+                "http_status=%s request_id=%s.",
+                self._remote_path,
+                status_code or "unavailable",
+                error.request_id,
+            )
+            if status_code is not None and status_code >= 500:
+                raise DropboxUploadOutcomeUnknown(
+                    "Dropbox returned a server error during upload; the "
+                    "remote workbook may have been updated. DEApp will "
+                    "reconcile before retrying."
+                ) from error
+            raise DropboxError(
+                "Dropbox rejected the workbook upload with an HTTP error."
+            ) from error
+        except (DropboxException, requests.RequestException) as error:
             logger.error(
                 "Dropbox workbook upload outcome is uncertain: path=%s "
                 "expected_revision=%s error_type=%s.",
@@ -426,132 +420,29 @@ class DropboxClient:
     def __exit__(self, *_: object) -> None:
         self.close()
 
-    def _assert_remote_file_unlocked(self, *, operation: str) -> None:
-        """Stop before a transfer when Dropbox reports an active file lock."""
-        try:
-            metadata = self._client.files_get_metadata(self._remote_path)
-        except ApiError as error:
-            logger.error(
-                "Dropbox workbook metadata lookup returned an endpoint API "
-                "error: operation=%s path=%s http_status=%s request_id=%s.",
-                operation,
-                self._remote_path,
-                get_http_status_code(error) or "unavailable",
-                error.request_id,
-            )
-            if _is_locked_lookup_error(error):
-                lock_info = self._read_lock_info_after_api_error()
-                raise self._file_locked_error(
-                    operation=operation,
-                    lock_info=lock_info,
-                ) from error
-            logger.error(
-                "Could not check Dropbox workbook lock before %s: path=%s "
-                "error_type=%s http_status=%s request_id=%s.",
-                operation,
-                self._remote_path,
-                type(error).__name__,
-                get_http_status_code(error) or "unavailable",
-                error.request_id,
-            )
-            raise DropboxError(
-                f"Could not check the Dropbox workbook lock before {operation}."
-            ) from error
-        except DropboxException as error:
-            logger.error(
-                "Could not check Dropbox workbook lock before %s: path=%s "
-                "error_type=%s http_status=%s request_id=%s.",
-                operation,
-                self._remote_path,
-                type(error).__name__,
-                get_http_status_code(error) or "unavailable",
-                getattr(error, "request_id", "unavailable"),
-            )
-            raise DropboxError(
-                f"Could not check the Dropbox workbook lock before {operation}."
-            ) from error
-
-        self._raise_if_metadata_locked(metadata, operation=operation)
-        logger.info(
-            "Dropbox workbook lock check passed: path=%s operation=%s.",
-            self._remote_path,
-            operation,
-        )
-
-    def _raise_if_metadata_locked(self, metadata: object, *, operation: str) -> None:
-        """Raise a holder-aware error when metadata contains active lock data."""
-        lock_info = getattr(metadata, "file_lock_info", None)
-        if lock_info is not None:
-            raise self._file_locked_error(
-                operation=operation,
-                lock_info=lock_info,
-            )
-
-    def _read_lock_info_after_api_error(self) -> object | None:
-        """Best-effort lookup of the lock holder after Dropbox rejects a call."""
-        try:
-            metadata = self._client.files_get_metadata(self._remote_path)
-        except DropboxException as error:
-            if not _is_locked_lookup_error(error):
-                logger.warning(
-                    "Could not retrieve Dropbox lock-holder metadata: path=%s "
-                    "error_type=%s.",
-                    self._remote_path,
-                    type(error).__name__,
-                )
-            return None
-        return getattr(metadata, "file_lock_info", None)
-
-    def _file_locked_error(
-        self,
-        *,
-        operation: str,
-        lock_info: object | None,
-    ) -> DropboxFileLockedError:
-        """Build and log a safe, user-facing error for an active Dropbox lock."""
-        raw_name = getattr(lock_info, "lockholder_name", None)
-        lockholder_name = (
-            " ".join(raw_name.split())[:120]
-            if isinstance(raw_name, str) and raw_name.strip()
-            else None
-        )
-        raw_is_lockholder = getattr(lock_info, "is_lockholder", None)
-        is_lockholder = (
-            raw_is_lockholder if isinstance(raw_is_lockholder, bool) else None
-        )
-        error = DropboxFileLockedError(
-            remote_path=self._remote_path,
-            operation=operation,
-            lockholder_name=lockholder_name,
-            is_lockholder=is_lockholder,
-        )
-        logger.warning(
-            "Dropbox workbook lock detected: path=%s operation=%s "
-            "lockholder=%s is_lockholder=%s.",
-            self._remote_path,
-            operation,
-            lockholder_name or "unknown",
-            is_lockholder,
-        )
-        return error
-
-
 def _is_revision_conflict(error: ApiError) -> bool:
     """Return whether an upload error reports a file-path conflict."""
     try:
         upload_error = error.error
-        return upload_error.is_path() and upload_error.get_path().is_conflict()
+        if not upload_error.is_path():
+            return False
+        write_error = upload_error.get_path().reason
+        return write_error.is_conflict() and write_error.get_conflict().is_file()
     except AttributeError:
         return False
 
 
-def _is_locked_lookup_error(error: DropboxException) -> bool:
-    """Return whether a Dropbox API error explicitly reports a locked path."""
+def _upload_api_error_tag(error: ApiError) -> str:
+    """Return safe tagged-union details for a Dropbox upload API rejection."""
     try:
-        endpoint_error = error.error  # type: ignore[attr-defined]
-        return endpoint_error.is_path() and endpoint_error.get_path().is_locked()
+        upload_error = error.error
+        upload_tag = upload_error._tag
+        if upload_tag != "path":
+            return str(upload_tag)
+        write_error = upload_error.get_path().reason
+        return f"{upload_tag}.{write_error._tag}"
     except AttributeError:
-        return False
+        return "unknown"
 
 
 def dropbox_content_hash(content: bytes) -> str:

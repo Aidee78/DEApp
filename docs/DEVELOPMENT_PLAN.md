@@ -586,7 +586,7 @@ Harden the working application for reliable manual and unattended execution.
 
 ##### Dropbox lock detection and future lock acquisition
 
-- [x] Detect an existing Dropbox file lock before download and upload, report the lock holder when Dropbox provides a display name, and check transfer metadata/API errors for a lock that appears during an operation.
+- [x] Use the conditional upload result as the authority for write acceptance; log structured Dropbox API rejection details, preserve the pending journal when the response is uncertain, and avoid separate lock-metadata preflight requests.
 - [ ] Evaluate acquiring a Dropbox API lock for the configured workbook in a shared folder. If supported, hold it through local processing, conditional upload, and checkpoint/recovery handling. Stop safely if the lock cannot be acquired.
 - [ ] Keep the local application lock and Dropbox revision check. A Dropbox file lock belongs to a Dropbox account identity, not a DEApp process, so it must not be treated as a unique mutex for multiple installations using the same account.
 - [ ] Define how DEApp resumes after a crash or uncertain upload while the remote file may remain locked. Provide a documented recovery path for the lock holder or a team admin before enabling this in production.
@@ -601,9 +601,10 @@ Harden the working application for reliable manual and unattended execution.
 - [ ] Test failure handling at each major workflow stage.
 - [ ] Verify that failure paths do not upload invalid workbooks or advance successful state.
 
-#### 7.4. Implement the minimal GUI
+#### 7.4. Implement Windows status notifications
 
-Use Tkinter to display status and progress, for example:
+Use `winotify` to show short Windows toast notifications for actual workflow
+stage transitions, for example:
 
 ```text
 Starting DEApp
@@ -617,13 +618,13 @@ Uploading workbook
 Execution completed
 ```
 
-- [ ] Implement the status window.
-- [ ] Display meaningful progress and completion/failure status.
-- [ ] Keep business logic outside the GUI.
-- [ ] Handle window closure and cancellation safely.
-- [ ] Ensure closing or cancelling cannot cause an invalid workbook to be uploaded.
+- [x] Implement best-effort Windows toast notifications in `gui/status.py`.
+- [x] Display progress, completion, and failure notifications from the application workflow.
+- [x] Keep business logic outside the notification module.
+- [x] Keep notifications outside business logic and ensure notification errors cannot interrupt processing.
 - [ ] Ensure manual and scheduled execution use the same underlying workflow.
-- [ ] Define behavior when a GUI cannot be displayed in the execution environment.
+- [x] Continue workflow execution when Windows cannot display a notification; record the issue in logs.
+- [ ] Verify notifications in an interactive desktop session and document Task Scheduler session requirements.
 
 #### 7.5. Improve recovery and retry safety
 
@@ -647,7 +648,7 @@ Execution completed
 
 - Failures are diagnosable from logs and exit codes.
 - Concurrent executions are prevented.
-- GUI status reflects workflow progress without owning business logic.
+- Status notifications reflect workflow progress without owning business logic.
 - Interrupted and failed runs do not incorrectly advance state or upload invalid workbooks.
 - Relevant automated tests pass.
 

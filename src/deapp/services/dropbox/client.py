@@ -2,11 +2,14 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterator
+from contextlib import contextmanager
 import hashlib
 import logging
 from pathlib import Path
 import os
 import tempfile
+from uuid import uuid4
 
 import keyring
 import requests
@@ -19,12 +22,17 @@ from deapp.application.exceptions import (
     ConfigurationError,
     DropboxConflictError,
     DropboxError,
+    DropboxRateLimitError,
     DropboxUploadOutcomeUnknown,
 )
 from deapp.config.environment import load_secrets
 from deapp.config.settings import Settings
 from deapp.logging.logger import get_http_status_code, log_function_call
 from deapp.services.dropbox.models import DropboxSnapshot, DropboxUploadReceipt
+from deapp.services.dropbox.transport_logging import (
+    correlate_dropbox_operation,
+    create_logged_dropbox_session,
+)
 
 
 DROPBOX_SCOPES = ["files.content.read", "files.content.write", "files.metadata.read"]
@@ -63,6 +71,7 @@ class DropboxClient:
             raise ConfigurationError("Dropbox authorization is not configured.")
 
         self._remote_path = remote_path
+        session = create_logged_dropbox_session()
         self._client = Dropbox(
             app_key=app_key,
             oauth2_refresh_token=refresh_token,
@@ -73,7 +82,87 @@ class DropboxClient:
             max_retries_on_error=0,
             max_retries_on_rate_limit=3,
             user_agent="DEApp/0.1.0",
+            session=session,
         )
+
+    @contextmanager
+    def _isolated_transfer_client(
+        self,
+        transfer: str,
+        operation_id: str,
+    ) -> Iterator[Dropbox]:
+        """Yield a fresh-session SDK client for one file transfer.
+
+        Workbook processing can leave a Dropbox connection pool idle. Each
+        download and upload gets a new pool so it cannot reuse a socket from a
+        previous operation. Cloning preserves the SDK's TLS verification,
+        authentication, and retry configuration.
+        """
+        session: requests.Session | None = None
+        transfer_client: Dropbox
+        try:
+            session = create_logged_dropbox_session()
+            transfer_client = self._client.clone(
+                session=session,
+                max_retries_on_error=0,
+                max_retries_on_rate_limit=3,
+            )
+        except Exception as error:
+            if session is not None:
+                try:
+                    session.close()
+                except Exception as close_error:
+                    logger.warning(
+                        "Could not close an unused Dropbox transfer session: "
+                        "transfer=%s operation_id=%s error_type=%s.",
+                        transfer,
+                        operation_id,
+                        type(close_error).__name__,
+                    )
+            logger.error(
+                "Could not create an isolated Dropbox transfer client: "
+                "transfer=%s operation_id=%s error_type=%s.",
+                transfer,
+                operation_id,
+                type(error).__name__,
+            )
+            raise DropboxError(
+                f"Could not initialize an isolated Dropbox {transfer} connection."
+            ) from error
+
+        logger.info(
+            "Created isolated Dropbox transfer client: transfer=%s "
+            "operation_id=%s connection_pool=fresh.",
+            transfer,
+            operation_id,
+        )
+        try:
+            yield transfer_client
+        finally:
+            logger.info(
+                "Closing isolated Dropbox transfer client: transfer=%s "
+                "operation_id=%s.",
+                transfer,
+                operation_id,
+            )
+            try:
+                transfer_client.close()
+            except Exception as error:
+                # A close error must not mask the transfer's actual result.
+                logger.warning(
+                    "Could not close isolated Dropbox transfer client: "
+                    "transfer=%s operation_id=%s error_type=%s.",
+                    transfer,
+                    operation_id,
+                    type(error).__name__,
+                )
+            else:
+                logger.info(
+                    "Isolated Dropbox transfer client closed: transfer=%s "
+                    "operation_id=%s.",
+                    transfer,
+                    operation_id,
+                )
 
     @classmethod
     @log_function_call
@@ -125,8 +214,9 @@ class DropboxClient:
 
     @log_function_call
     def download_workbook(self, destination: Path) -> DropboxSnapshot:
-        """Download to a temporary sibling and atomically install the local copy."""
+        """Download with a fresh connection, validate, then install locally."""
         destination = Path(destination)
+        operation_id = uuid4().hex
         staging_path: Path | None = None
 
         try:
@@ -140,13 +230,19 @@ class DropboxClient:
                 staging_path = Path(temporary_file.name)
 
             logger.info(
-                "Starting Dropbox workbook download: path=%s.",
+                "Starting Dropbox workbook download: operation_id=%s path=%s.",
+                operation_id,
                 self._remote_path,
             )
-            metadata = self._client.files_download_to_file(
-                str(staging_path),
-                self._remote_path,
-            )
+            with self._isolated_transfer_client(
+                "download",
+                operation_id,
+            ) as download_client:
+                with correlate_dropbox_operation(operation_id):
+                    metadata = download_client.files_download_to_file(
+                        str(staging_path),
+                        self._remote_path,
+                    )
             # here we check if what was have in our local copy is the same size as what is on dropbox.
             if staging_path.stat().st_size != metadata.size:
                 raise DropboxError(
@@ -169,8 +265,9 @@ class DropboxClient:
             # replace the file but return the revision and content identities.
             os.replace(staging_path, destination)
             logger.info(
-                "Dropbox workbook download complete: path=%s revision=%s "
-                "size_bytes=%d content_hash=%s.",
+                "Dropbox workbook download complete: operation_id=%s "
+                "path=%s revision=%s size_bytes=%d content_hash=%s.",
+                operation_id,
                 self._remote_path,
                 metadata.rev,
                 metadata.size,
@@ -182,8 +279,9 @@ class DropboxClient:
             )
         except DropboxError as error:
             logger.error(
-                "Dropbox workbook download validation failed: path=%s "
-                "error_type=%s.",
+                "Dropbox workbook download did not complete: "
+                "operation_id=%s path=%s error_type=%s.",
+                operation_id,
                 self._remote_path,
                 type(error).__name__,
             )
@@ -191,23 +289,51 @@ class DropboxClient:
         except ApiError as error:
             logger.error(
                 "Dropbox workbook download returned an endpoint API error: "
-                "path=%s http_status=%s request_id=%s.",
+                "operation_id=%s path=%s http_status=%s request_id=%s.",
+                operation_id,
                 self._remote_path,
                 get_http_status_code(error) or "unavailable",
                 error.request_id,
             )
             logger.error(
-                "Dropbox workbook download API request failed: path=%s "
+                "Dropbox workbook download API request failed: "
+                "operation_id=%s path=%s "
                 "error_type=%s http_status=%s request_id=%s.",
+                operation_id,
                 self._remote_path,
                 type(error).__name__,
                 get_http_status_code(error) or "unavailable",
                 error.request_id,
             )
             raise DropboxError("Dropbox workbook download failed.") from error
+        except HttpError as error:
+            logger.error(
+                "Dropbox workbook download returned an HTTP error: "
+                "operation_id=%s path=%s http_status=%s request_id=%s.",
+                operation_id,
+                self._remote_path,
+                get_http_status_code(error) or "unavailable",
+                error.request_id,
+            )
+            raise DropboxError(
+                "Dropbox workbook download returned an HTTP error."
+            ) from error
+        except requests.RequestException as error:
+            logger.error(
+                "Dropbox workbook download transport failed without a "
+                "usable response: operation_id=%s path=%s error_type=%s.",
+                operation_id,
+                self._remote_path,
+                type(error).__name__,
+            )
+            raise DropboxError(
+                "Dropbox workbook download failed because of a network error."
+            ) from error
         except DropboxException as error:
             logger.error(
-                "Dropbox workbook download failed: path=%s error_type=%s.",
+                "Dropbox workbook download failed in the SDK: "
+                "operation_id=%s path=%s error_type=%s.",
+                operation_id,
                 self._remote_path,
                 type(error).__name__,
             )
@@ -216,8 +342,9 @@ class DropboxClient:
             ) from error
         except OSError as error:
             logger.error(
-                "Could not save Dropbox workbook download locally: path=%s "
-                "error_type=%s.",
+                "Could not stage or install the downloaded workbook locally: "
+                "operation_id=%s path=%s error_type=%s.",
+                operation_id,
                 self._remote_path,
                 type(error).__name__,
             )
@@ -230,7 +357,9 @@ class DropboxClient:
                     staging_path.unlink(missing_ok=True)
                 except OSError as error:
                     logger.warning(
-                        "Could not remove a Dropbox download staging file (%s).",
+                        "Could not remove a Dropbox download staging file: "
+                        "operation_id=%s error_type=%s.",
+                        operation_id,
                         type(error).__name__,
                     )
 
@@ -241,9 +370,11 @@ class DropboxClient:
         snapshot: DropboxSnapshot,
         *,
         expected_content_hash: str | None = None,
+        operation_id: str | None = None,
     ) -> DropboxUploadReceipt:
         """Conditionally replace the remote workbook after caller validation."""
         source = Path(source)
+        operation_id = operation_id or uuid4().hex
 
         try:
             content = source.read_bytes()
@@ -284,24 +415,33 @@ class DropboxClient:
 
         try:
             logger.info(
-                "Starting conditional Dropbox workbook upload: path=%s "
-                "expected_revision=%s size_bytes=%d candidate_content_hash=%s.",
+                "Starting conditional Dropbox workbook upload: "
+                "operation_id=%s path=%s expected_revision=%s size_bytes=%d "
+                "candidate_content_hash=%s.",
+                operation_id,
                 self._remote_path,
                 snapshot.revision,
                 len(content),
                 candidate_hash,
             )
-            metadata = self._client.files_upload(
-                content,
-                self._remote_path,
-                mode=WriteMode.update(snapshot.revision),
-                autorename=False,
-                strict_conflict=True,
-            )
+            with self._isolated_transfer_client(
+                "upload",
+                operation_id,
+            ) as upload_client:
+                with correlate_dropbox_operation(operation_id):
+                    metadata = upload_client.files_upload(
+                        content,
+                        self._remote_path,
+                        mode=WriteMode.update(snapshot.revision),
+                        autorename=False,
+                        strict_conflict=True,
+                    )
         except ApiError as error:
             logger.error(
                 "Dropbox workbook upload returned an endpoint API error: "
-                "path=%s http_status=%s api_error=%s request_id=%s.",
+                "operation_id=%s path=%s http_status=%s api_error=%s "
+                "request_id=%s.",
+                operation_id,
                 self._remote_path,
                 get_http_status_code(error) or "unavailable",
                 _upload_api_error_tag(error),
@@ -310,8 +450,11 @@ class DropboxClient:
             if _is_revision_conflict(error):
                 logger.warning(
                     "Dropbox rejected workbook upload because the remote "
-                    "revision changed: path=%s expected_revision=%s "
-                    "http_status=%s request_id=%s.",
+                    "revision changed: operation_id=%s path=%s expected_revision=%s "
+                    "http_status=%s request_id=%s. The workbook may have been "
+                    "opened or edited during processing; 409 does not confirm "
+                    "that it was open at upload time.",
+                    operation_id,
                     self._remote_path,
                     snapshot.revision,
                     get_http_status_code(error) or "unavailable",
@@ -322,9 +465,10 @@ class DropboxClient:
                     "the local copy was not uploaded."
                 ) from error
             logger.error(
-                "Dropbox workbook upload API request failed: path=%s "
+                "Dropbox workbook upload API request failed: operation_id=%s path=%s "
                 "expected_revision=%s error_type=%s http_status=%s "
                 "request_id=%s.",
+                operation_id,
                 self._remote_path,
                 snapshot.revision,
                 type(error).__name__,
@@ -335,12 +479,28 @@ class DropboxClient:
         except HttpError as error:
             status_code = get_http_status_code(error)
             logger.error(
-                "Dropbox workbook upload returned an HTTP error: path=%s "
+                "Dropbox workbook upload returned an HTTP error: "
+                "operation_id=%s path=%s "
                 "http_status=%s request_id=%s.",
+                operation_id,
                 self._remote_path,
                 status_code or "unavailable",
                 error.request_id,
             )
+            if status_code == 429:
+                logger.warning(
+                    "Dropbox rate limited workbook upload after SDK retries: "
+                    "operation_id=%s path=%s http_status=429 request_id=%s. "
+                    "The workbook may be open or another write may be in "
+                    "progress; HTTP 429 does not confirm workbook-open status.",
+                    operation_id,
+                    self._remote_path,
+                    error.request_id,
+                )
+                raise DropboxRateLimitError(
+                    http_status_code=429,
+                    request_id=error.request_id,
+                ) from error
             if status_code is not None and status_code >= 500:
                 raise DropboxUploadOutcomeUnknown(
                     "Dropbox returned a server error during upload; the "
@@ -352,8 +512,10 @@ class DropboxClient:
             ) from error
         except (DropboxException, requests.RequestException) as error:
             logger.error(
-                "Dropbox workbook upload outcome is uncertain: path=%s "
+                "Dropbox workbook upload outcome is uncertain: operation_id=%s "
+                "path=%s "
                 "expected_revision=%s error_type=%s.",
+                operation_id,
                 self._remote_path,
                 snapshot.revision,
                 type(error).__name__,
@@ -366,7 +528,9 @@ class DropboxClient:
 
         if not metadata.rev:
             logger.error(
-                "Dropbox upload response omitted its revision: path=%s.",
+                "Dropbox upload response omitted its revision: "
+                "operation_id=%s path=%s.",
+                operation_id,
                 self._remote_path,
             )
             raise DropboxUploadOutcomeUnknown(
@@ -376,8 +540,10 @@ class DropboxClient:
         returned_hash = getattr(metadata, "content_hash", None)
         if not isinstance(returned_hash, str) or not returned_hash:
             logger.error(
-                "Dropbox upload response omitted its content hash: path=%s "
+                "Dropbox upload response omitted its content hash: "
+                "operation_id=%s path=%s "
                 "revision=%s.",
+                operation_id,
                 self._remote_path,
                 metadata.rev,
             )
@@ -388,7 +554,9 @@ class DropboxClient:
         if returned_hash != candidate_hash:
             logger.error(
                 "Dropbox upload response content hash differs from the local "
-                "candidate: path=%s revision=%s expected_hash=%s returned_hash=%s.",
+                "candidate: operation_id=%s path=%s revision=%s "
+                "expected_hash=%s returned_hash=%s.",
+                operation_id,
                 self._remote_path,
                 metadata.rev,
                 candidate_hash,
@@ -399,8 +567,9 @@ class DropboxClient:
                 "workbook; DEApp will reconcile before retrying."
             )
         logger.info(
-            "Dropbox workbook upload confirmed: path=%s revision=%s "
+            "Dropbox workbook upload confirmed: operation_id=%s path=%s revision=%s "
             "content_hash=%s.",
+            operation_id,
             self._remote_path,
             metadata.rev,
             returned_hash,

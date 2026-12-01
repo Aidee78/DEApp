@@ -5,7 +5,11 @@
 import logging
 from datetime import datetime, timezone
 
-from deapp.application.exceptions import ApplicationError
+from deapp.application.exceptions import (
+    ApplicationError,
+    DropboxConflictError,
+    DropboxRateLimitError,
+)
 from deapp.config.settings import load_settings
 from deapp.gui.status import notify_status
 from deapp.logging.logger import (
@@ -65,8 +69,21 @@ def main() -> int:
     except ApplicationError as error:
         logger.error("DEApp stopped with an application error: %s", error)
         log_exception_context(logger, "application execution", error)
+        if isinstance(error, DropboxRateLimitError):
+            notification = (
+                "Application Failed. The workbook may have been opened or edited during this run. Close the open workbooks and retry."
+            )
+        elif isinstance(error, DropboxConflictError):
+            notification = (
+                "Application Failed. The workbook may have been opened or edited during this run. Close the open workbooks and retry."
+            )
+        else:
+            notification = (
+                "The run stopped because an application error occurred. "
+                "Check the DEApp log."
+            )
         notify_status(
-            "The run stopped because an application error occurred. Check the DEApp log.",
+            notification,
             outcome="failure",
         )
         logger.info("DEApp stopped.")
@@ -134,7 +151,11 @@ def main() -> int:
             result.end_date,
         )
     notify_status("Reports were saved to Dropbox successfully.", outcome="success")
+
     logger.info("DEApp stopped successfully.")
+
+    notify_status("DEApp stopped successfully.", outcome="success")
+
     return 0
 
 

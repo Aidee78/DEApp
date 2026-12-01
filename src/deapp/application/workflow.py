@@ -260,7 +260,9 @@ def run_workflow(
             notify_status("Uploading the validated workbook to Dropbox.")
             logger.info(
                 "Uploading validated workbook to Dropbox: run_id=%s "
-                "interval_utc=[%s, %s) expected_base_revision=%s.",
+                "operation_id=%s interval_utc=[%s, %s) "
+                "expected_base_revision=%s.",
+                pending.run_id,
                 pending.run_id,
                 pending.start_cutoff_utc.isoformat(),
                 pending.end_cutoff_utc.isoformat(),
@@ -270,6 +272,7 @@ def run_workflow(
                 local_workbook,
                 snapshot,
                 expected_content_hash=candidate_hash,
+                operation_id=pending.run_id,
             )
         except DropboxConflictError:
             # Dropbox definitively rejected the stale-revision write.
@@ -347,9 +350,10 @@ def run_workflow(
     )
     logger.info(
         "Dropbox upload confirmed and execution state committed: "
-        "interval_utc=[%s, %s) uploaded_revision=%s messages_processed=%d "
+        "run_id=%s interval_utc=[%s, %s) uploaded_revision=%s messages_processed=%d "
         "records_prepared=%d checkpoint_before_utc=%s checkpoint_after_utc=%s "
         "checkpoint_advanced=%s pending_upload_cleared=true.",
+        pending.run_id,
         active_interval.start_utc.astimezone(UTC).isoformat(),
         active_interval.end_utc.astimezone(UTC).isoformat(),
         receipt.revision,
@@ -428,6 +432,7 @@ def reconcile_pending_upload(
         cleared = ExecutionState(state.last_successful_cutoff_utc, None)
 
         write_execution_state(state_file, cleared)
+
         logger.warning(
             "Pending upload was not applied remotely; the base workbook is "
             "unchanged and the exact interval can be retried: run_id=%s "
@@ -449,6 +454,7 @@ def reconcile_pending_upload(
         and state.last_successful_cutoff_utc > checkpoint
     ):
         checkpoint = state.last_successful_cutoff_utc
+        
     discarded_state = ExecutionState(checkpoint, None)
     write_execution_state(state_file, discarded_state)
     logger.warning(

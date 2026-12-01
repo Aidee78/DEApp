@@ -48,6 +48,23 @@ content hash, then atomically installs the local copy. It returns the Dropbox
 revision and content hash captured at download time. The production workflow
 validates the local workbook before and after Excel updates.
 
+Each workbook download and upload uses a newly created Dropbox SDK client with
+its own TLS-verified HTTP session. DEApp closes that session when the transfer
+finishes, so a later operation does not reuse a connection left idle during
+workbook processing. Fresh sessions reduce stale pooled-connection reuse; they
+do not prevent resets caused by the network, proxy, or Dropbox service.
+
+Transfer logs share an operation ID and record the endpoint, elapsed time,
+response status and Dropbox request ID when available. When no response arrives,
+the transport logger records the exception type chain without logging request
+headers, authorization tokens, or workbook contents. Download API and network
+failures are reported separately from local staging or file-system failures. A
+failed download removes its staging file and does not install an incomplete copy
+over the existing local workbook. DEApp does not automatically retry
+connection-level failures; the SDK's configured rate-limit retries remain
+enabled. The workflow stops after a transfer failure and can attempt the
+interval again later.
+
 The upload uses Dropbox `WriteMode.update` with that captured revision,
 `autorename=False`, and `strict_conflict=True`. If another user or process
 changed or removed the remote file, upload fails with `DropboxConflictError`;
@@ -63,6 +80,15 @@ upload response is not replayed behind the journal's back; rate-limit retries
 remain enabled. See the [workflow and state guide](WORKFLOW_AND_STATE.md).
 The SDK's single-request upload is limited to 150 MiB; larger workbooks require
 an upload-session implementation, which is not included yet.
+
+After the SDK exhausts retries for HTTP 429, DEApp logs the response code and
+notifies the user that the workbook may be open or another Dropbox write may
+be in progress. A 429 means Dropbox rate limited the request; it does not
+confirm that the workbook is open. For HTTP 409 `path.conflict`, DEApp reports
+that the remote revision changed after download. The workbook may have been
+opened or edited during processing, but the conflict alone does not establish
+that it was open at upload time. Both outcomes stop the run without advancing
+the successful-processing checkpoint.
 
 ## Dropbox file-lock detection
 

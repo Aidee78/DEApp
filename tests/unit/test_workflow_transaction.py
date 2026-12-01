@@ -69,6 +69,7 @@ class FakeDropbox:
         snapshot: DropboxSnapshot,
         *,
         expected_content_hash: str,
+        operation_id: str | None = None,
     ) -> DropboxUploadReceipt:
         self.upload_calls += 1
 

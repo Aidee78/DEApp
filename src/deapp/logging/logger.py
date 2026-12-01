@@ -15,7 +15,7 @@ from deapp.application.exceptions import LoggingError
 
 DEFAULT_LOG_FILE = Path(__file__).resolve().parents[3] / "logs" / "deapp.log"
 MAX_LOG_BYTES = 2 * 1024 * 1024
-LOG_BACKUP_COUNT = 5
+LOG_BACKUP_COUNT = 10
 _HANDLER_MARKER = "_deapp_logging_handler"
 _CONFIG_MARKER = "_deapp_logging_configuration"
 _P = ParamSpec("_P")

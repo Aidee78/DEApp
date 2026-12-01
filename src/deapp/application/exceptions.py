@@ -94,6 +94,19 @@ class DropboxConflictError(DropboxError):
     """Raised when the remote workbook changed after it was downloaded."""
 
 
+class DropboxRateLimitError(DropboxError):
+    """Raised when Dropbox rate limits a workbook transfer."""
+
+    def __init__(self, *, http_status_code: int, request_id: str | None) -> None:
+        self.http_status_code = http_status_code
+        self.request_id = request_id
+        super().__init__(
+            "Dropbox rate limited the workbook upload. The workbook may be "
+            "open or another Dropbox write may be in progress; the status "
+            "does not confirm that the workbook is open."
+        )
+
+
 class DropboxFileLockedError(DropboxError):
     """Raised when Dropbox reports that the workbook is locked for editing."""
 

@@ -193,6 +193,7 @@ def _run_application_locked(
         discarded_result: PendingUploadDiscarded | None = None
 
         if state.pending_upload is not None:
+            # if there is a pending upload
             pending = state.pending_upload
             logger.warning(
                 "Pending Dropbox upload found: run_id=%s "
@@ -209,9 +210,18 @@ def _run_application_locked(
                 dropbox,
                 settings.state_file,
             )
+            # recovery == RunResult, if:
+                # the pending upload had already been uploaded
+
+            # recovery == ExecutionState, if:
+                # the state file says there is no pending upload on recalling reconcile_pending_upload 
+                # if the current remote workbook is the same as the pending base, hence, no upload was done.
+
+            # recovery == PendingUploadDiscarded, if: 
+                # if the last_successful_cutoff_utc is later than the end_cutoff of the pending upload
 
             if isinstance(recovery, RunResult):
-                # Dropbox already has the candidate; reconciliation committed state.
+                # Dropbox already has the candidate; reconciliation committed state. the pending upload had been uploaded.
                 previous_result = recovery
                 state = read_execution_state(settings.state_file)
                 logger.info(
@@ -234,6 +244,7 @@ def _run_application_locked(
                 )
             else:
                 # Dropbox still has the base; retry the saved interval first.
+                # the current remote workbook is the same as the pending base, hence, no upload was done
                 state = recovery
                 logger.info(
                     "Pending upload matches its saved base; retrying the saved "

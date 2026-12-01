@@ -1,15 +1,5 @@
 {
   "version": 2,
-  "last_successful_cutoff_utc": "2026-11-25T23:00:00+00:00",
-  "pending_upload": {
-    "run_id": "ae1b0221e5834041add6a00b45f47c52",
-    "start_cutoff_utc": "2026-11-25T23:00:00+00:00",
-    "end_cutoff_utc": "2026-12-01T07:48:52.426237+00:00",
-    "advances_checkpoint": true,
-    "base_revision": "0166186732029ab0000000302e87bd1",
-    "base_content_hash": "3686cd59ed5c0b33691adb222939134c1f71329a9b2e593e57ec348ecc90cfa6",
-    "candidate_content_hash": "03364d581b0c1231e598d6c546dad945739bdd07a94d2bcda3923abdcf196ac2",
-    "messages_processed": 26,
-    "records_prepared": 153
-  }
+  "last_successful_cutoff_utc": "2026-11-23T22:23:27.565598+00:00",
+  "pending_upload": null
 }

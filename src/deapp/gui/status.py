@@ -2,7 +2,10 @@
 
 import logging
 from typing import Literal
+from pathlib import Path
 
+PROJECT_ROOT = Path(__file__).resolve().parents[3]
+NOTIFICATION_ICON = PROJECT_ROOT / "src" / "icons" / "sam-ace-logo-256.png"
 
 logger = logging.getLogger(__name__)
 
@@ -27,6 +30,7 @@ def notify_status(
             title=title,
             msg=message,
             duration="short" if outcome == "progress" else "long",
+            icon=str(NOTIFICATION_ICON),
         )
         # if outcome in {"success", "failure"}:
         toast.set_audio(audio.Default, loop=False)

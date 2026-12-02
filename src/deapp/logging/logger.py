@@ -1,21 +1,22 @@
 """Central logging setup and safe reporting of unexpected exceptions."""
 
 import logging
+import sys
+import time
+import traceback
 from collections.abc import Callable
 from functools import wraps
 from logging.handlers import RotatingFileHandler
 from pathlib import Path
 from time import perf_counter
 from typing import ParamSpec, TypeVar
-import time
-import traceback
 
 from deapp.application.exceptions import LoggingError
+from deapp.utils.paths import get_application_root
 
 
-DEFAULT_LOG_FILE = Path(__file__).resolve().parents[3] / "logs" / "deapp.log"
 MAX_LOG_BYTES = 2 * 1024 * 1024
-LOG_BACKUP_COUNT = 10
+LOG_BACKUP_COUNT = 20
 _HANDLER_MARKER = "_deapp_logging_handler"
 _CONFIG_MARKER = "_deapp_logging_configuration"
 _P = ParamSpec("_P")
@@ -146,7 +147,11 @@ def setup_logging(
     if not isinstance(level, int):
         raise LoggingError("The configured application log level is invalid.")
 
-    target = DEFAULT_LOG_FILE if log_file is None else Path(log_file)
+    target = (
+        get_application_root() / "logs" / "deapp.log"
+        if log_file is None
+        else Path(log_file)
+    )
     config_key = (str(target.resolve()), level)
     root_logger = logging.getLogger()
 
@@ -173,10 +178,12 @@ def setup_logging(
     file_handler.setFormatter(formatter)
     setattr(file_handler, _HANDLER_MARKER, True)
 
-    console_handler = logging.StreamHandler()
-    console_handler.setLevel(level)
-    console_handler.setFormatter(formatter)
-    setattr(console_handler, _HANDLER_MARKER, True)
+    console_handler: logging.StreamHandler[str] | None = None
+    if sys.stderr is not None:
+        console_handler = logging.StreamHandler(sys.stderr)
+        console_handler.setLevel(level)
+        console_handler.setFormatter(formatter)
+        setattr(console_handler, _HANDLER_MARKER, True)
 
     for handler in tuple(root_logger.handlers):
         if getattr(handler, _HANDLER_MARKER, False):
@@ -184,7 +191,8 @@ def setup_logging(
             handler.close()
 
     root_logger.setLevel(level)
-    root_logger.addHandler(console_handler)
+    if console_handler is not None:
+        root_logger.addHandler(console_handler)
     root_logger.addHandler(file_handler)
     setattr(root_logger, _CONFIG_MARKER, config_key)
 

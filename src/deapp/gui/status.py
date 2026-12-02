@@ -1,11 +1,11 @@
 """Send best-effort Windows toast notifications for DEApp status updates."""
 
 import logging
-from typing import Literal
 from pathlib import Path
+from typing import Literal
 
-PROJECT_ROOT = Path(__file__).resolve().parents[3]
-NOTIFICATION_ICON = PROJECT_ROOT / "src" / "icons" / "sam-ace-logo-256.png"
+from deapp.utils.paths import get_resource_path
+
 
 logger = logging.getLogger(__name__)
 
@@ -25,13 +25,24 @@ def notify_status(
     try:
         from winotify import Notification, audio
 
-        toast = Notification(
-            app_id="DEApp",
-            title=title,
-            msg=message,
-            duration="short" if outcome == "progress" else "long",
-            icon=str(NOTIFICATION_ICON),
+        notification_arguments: dict[str, object] = {
+            "app_id": "DEApp",
+            "title": title,
+            "msg": message,
+            "duration": "short" if outcome == "progress" else "long",
+        }
+        notification_icon = get_resource_path(
+            Path("icons") / "sam-ace-logo-256.png"
         )
+        if notification_icon.is_file():
+            notification_arguments["icon"] = str(notification_icon)
+        else:
+            logger.warning(
+                "Windows status notification icon is missing: path=%s.",
+                notification_icon,
+            )
+
+        toast = Notification(**notification_arguments)
         # if outcome in {"success", "failure"}:
         toast.set_audio(audio.Default, loop=False)
         toast.show()

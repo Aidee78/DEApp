@@ -48,6 +48,7 @@ src/deapp/services/__init__.py
 src/deapp/services/dropbox/__init__.py
 src/deapp/services/dropbox/client.py
 src/deapp/services/dropbox/models.py
+src/deapp/services/dropbox/transport_logging.py
 src/deapp/services/excel/__init__.py
 src/deapp/services/excel/converter.py
 src/deapp/services/excel/reconciliation.py

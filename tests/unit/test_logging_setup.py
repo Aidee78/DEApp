@@ -18,6 +18,7 @@ from deapp.logging.logger import (
     log_unexpected_exception,
     setup_logging,
 )
+from deapp.logging import logger as logger_module
 
 
 @pytest.fixture
@@ -72,6 +73,40 @@ def test_setup_logging_rejects_unknown_level(tmp_path: Path) -> None:
     """An invalid level is raised as an application-level logging failure."""
     with pytest.raises(LoggingError, match="log level"):
         setup_logging(tmp_path / "deapp.log", "VERBOSE")
+
+
+def test_default_log_file_is_relative_to_application_root(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    clean_deapp_handlers: logging.Logger,
+) -> None:
+    """Startup diagnostics go beside the app even with another working dir."""
+    monkeypatch.setattr(logger_module, "get_application_root", lambda: tmp_path)
+
+    setup_logging(log_level="INFO")
+
+    assert (tmp_path / "logs" / "deapp.log").is_file()
+
+
+def test_windowed_logging_skips_console_when_stderr_is_unavailable(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    clean_deapp_handlers: logging.Logger,
+) -> None:
+    """A no-console executable still logs to disk without a broken stream."""
+    monkeypatch.setattr(logger_module.sys, "stderr", None)
+    log_path = tmp_path / "logs" / "deapp.log"
+
+    setup_logging(log_path, "INFO")
+
+    marked_handlers = [
+        handler
+        for handler in clean_deapp_handlers.handlers
+        if getattr(handler, "_deapp_logging_handler", False)
+    ]
+    assert len(marked_handlers) == 1
+    assert isinstance(marked_handlers[0], RotatingFileHandler)
+    assert log_path.is_file()
 
 
 def test_unexpected_error_logging_omits_arbitrary_exception_text(

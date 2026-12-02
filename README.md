@@ -61,3 +61,9 @@ Dropbox authorization and transfer setup are documented in the
 and test workbook paths before use. The Dropbox service stores its refresh token
 in Windows Credential Manager and uses a remote revision check before replacing
 a workbook.
+
+## Windows executable packaging
+
+See the [Windows packaging guide](docs/PACKAGING.md) for portable PyInstaller
+builds of DEApp and both authorization utilities, including external
+configuration and runtime file placement.

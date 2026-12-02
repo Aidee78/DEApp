@@ -1,9 +1,0 @@
-2026-12-02T13:37:21.386Z | INFO | __main__ | Application entry point invoked; default logging is active.
-2026-12-02T13:37:21.387Z | INFO | __main__ | Loading application settings.
-2026-12-02T13:37:21.387Z | INFO | deapp.config.settings | Function call started: function=load_settings.
-2026-12-02T13:37:21.388Z | ERROR | deapp.config.settings | Function call failed: function=load_settings duration_ms=1.116 error_type=ConfigurationError http_status=unavailable.
-2026-12-02T13:37:21.390Z | ERROR | deapp.config.settings | Failure location: operation=load_settings error_type=ConfigurationError source=deapp\config\settings.py:82 function=load_settings http_status=unavailable.
-2026-12-02T13:37:21.390Z | ERROR | deapp.config.settings | Failure location: operation=load_settings error_type=FileNotFoundError source=pathlib\__init__.py:771 function=open http_status=unavailable.
-2026-12-02T13:37:21.391Z | ERROR | __main__ | DEApp startup failed: Configuration file not found: C:\Users\user\Documents\Internship\SAM-ACE\FINAL PRESENTAION\DEApp\dist\DEApp\config\config.toml
-2026-12-02T13:37:21.392Z | ERROR | __main__ | Failure location: operation=startup configuration error_type=ConfigurationError source=deapp\config\settings.py:82 function=load_settings http_status=unavailable.
-2026-12-02T13:37:21.392Z | ERROR | __main__ | Failure location: operation=startup configuration error_type=FileNotFoundError source=pathlib\__init__.py:771 function=open http_status=unavailable.

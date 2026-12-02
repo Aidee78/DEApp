@@ -57,16 +57,29 @@ The production workflow performs these steps in order:
 3. Retrieve subject-matched Zoho messages for the WAT dates touched by the
    interval. Filter by their exact UTC received timestamps, parse their
    content, and convert the reports using the loaded workbook reference data.
-4. Update the same local workbook with Excel, close Excel, and validate the
-   saved workbook again.
+   Missing report types, a day-scoped Zoho search HTTP 404, an unavailable or
+   malformed individual message, a missing message timestamp, and an email
+   parsing failure are logged and skipped. DEApp sends a warning notification
+   naming any missing report types and business date. Other Zoho failures,
+   including authentication, network, and non-404 API failures, stop the run.
+   Successfully parsed reports continue through the workflow when another
+   message is skipped.
+4. If records are available, update the same local workbook with Excel, close
+   Excel, and validate the saved workbook again. If the interval produces no
+   usable records, keep the already validated local download unchanged and
+   continue to the upload step.
 5. Calculate the candidate file's Dropbox content hash and persist a pending
    upload record.
 6. Upload using Dropbox `WriteMode.update` with the downloaded revision.
 7. After Dropbox returns metadata containing the new revision and matching
    content hash, write the new successful cutoff and clear the pending record.
 
-Any failure before upload leaves the remote workbook and successful cutoff
-unchanged. An upload conflict clears the pending record because Dropbox
+Critical failures before upload leave the remote workbook and successful
+cutoff unchanged. Skipped mail and parsing problems are not fatal: DEApp
+uploads the workbook with the records that were prepared. If no usable records
+were prepared, it uploads the validated workbook unchanged. The automatic
+checkpoint advances only after Dropbox confirms either upload. An upload
+conflict clears the pending record because Dropbox
 definitively rejected that stale-revision write. A confirmed Dropbox file lock
 also clears the pending record after the rejected upload; the cutoff is not
 advanced. If a lock prevents download during pending-upload recovery, the

@@ -93,7 +93,7 @@
  [],
  False,
  False,
- 1796218467,
+ 1796233797,
  [('runw.exe',
    'C:\\Users\\user\\Documents\\Internship\\SAM-ACE\\FINAL '
    'PRESENTAION\\DEApp\\.venv\\Lib\\site-packages\\PyInstaller\\bootloader\\Windows-64bit-intel\\runw.exe',

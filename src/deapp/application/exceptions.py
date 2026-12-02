@@ -86,6 +86,10 @@ class ZohoMailError(ZohoError):
     """Raised when a Zoho Mail API operation fails."""
 
 
+class ZohoMessageError(ZohoMailError):
+    """Raised when one selected message has unusable metadata or content."""
+
+
 class DropboxError(IntegrationError):
     """Raised when a Dropbox operation fails."""
 

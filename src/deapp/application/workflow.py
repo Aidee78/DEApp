@@ -12,7 +12,9 @@ from deapp.application.exceptions import (
     DropboxError,
     DropboxFileLockedError,
     DropboxUploadOutcomeUnknown,
+    ParsingError,
     WorkflowError,
+    ZohoMailError,
 )
 from deapp.logging.logger import log_function_call
 from deapp.gui.status import notify_status
@@ -203,28 +205,27 @@ def run_workflow(
                 for record_type, records in records_by_type.items()
             ),
         )
-        if record_count == 0:
-            logger.error(
+        if record_count:
+            notify_status("Updating and validating the workbook.")
+            logger.info(
+                "Updating local workbook: interval_utc=[%s, %s) record_count=%d.",
+                active_interval.start_utc.astimezone(UTC).isoformat(),
+                active_interval.end_utc.astimezone(UTC).isoformat(),
+                record_count,
+            )
+            update_workbook(local_workbook, records_by_type)
+            logger.info(
+                "Local workbook update completed; validating saved workbook."
+            )
+            validate_workbook(local_workbook)
+            logger.info("Updated local workbook validation succeeded.")
+        else:
+            logger.warning(
                 "No workbook records were prepared for interval_utc=[%s, %s); "
-                "Dropbox will not be modified.",
+                "the validated workbook will be uploaded unchanged.",
                 active_interval.start_utc.astimezone(UTC).isoformat(),
                 active_interval.end_utc.astimezone(UTC).isoformat(),
             )
-            raise WorkflowError(
-                "No Excel records were prepared; the workbook was not changed."
-            )
-
-        notify_status("Updating and validating the workbook.")
-        logger.info(
-            "Updating local workbook: interval_utc=[%s, %s) record_count=%d.",
-            active_interval.start_utc.astimezone(UTC).isoformat(),
-            active_interval.end_utc.astimezone(UTC).isoformat(),
-            record_count,
-        )
-        update_workbook(local_workbook, records_by_type)
-        logger.info("Local workbook update completed; validating saved workbook.")
-        validate_workbook(local_workbook)
-        logger.info("Updated local workbook validation succeeded.")
 
         candidate_hash = dropbox_content_hash(local_workbook.read_bytes())
         pending = PendingUpload(
@@ -515,24 +516,55 @@ def _fetch_and_convert(
             "Selecting Zoho reports for business date=%s.",
             processing_day.isoformat(),
         )
-        grouped = get_daily_messages_by_subject(
-            mail_client=mail_client,
-            account_id=account_id,
-            processing_date=processing_day,
-        )
+        try:
+            grouped = get_daily_messages_by_subject(
+                mail_client=mail_client,
+                account_id=account_id,
+                processing_date=processing_day,
+            )
+        except ZohoMailError as error:
+            if error.http_status_code != 404:
+                raise
+            logger.warning(
+                "Zoho returned HTTP 404 while searching reports for one "
+                "business date; treating that date as having no reports: "
+                "processing_date=%s.",
+                processing_day.isoformat(),
+            )
+            grouped = {report_type: [] for report_type in parsed_reports}
+
+        missing_types = [
+            report_type
+            for report_type in parsed_reports
+            if not grouped.get(report_type)
+        ]
+        if missing_types:
+            missing_summary = ", ".join(missing_types)
+            warning = (
+                f"No {missing_summary} email(s) were received for "
+                f"{processing_day.isoformat()}. "
+                "Available reports will be processed."
+            )
+            logger.warning(
+                "Expected Zoho report types were not received: "
+                "processing_date=%s missing_types={%s}.",
+                processing_day.isoformat(),
+                missing_summary,
+            )
+            notify_status(warning, outcome="warning")
+
         for type_name, messages in grouped.items():
             for message in messages:
                 if message.received_at is None:
-                    logger.error(
+                    logger.warning(
                         "Selected Zoho report has no received timestamp: "
-                        "processing_date=%s report_type=%s subject=%r.",
+                        "skipping message: processing_date=%s report_type=%s "
+                        "subject=%r.",
                         processing_day.isoformat(),
                         type_name,
                         message.subject,
                     )
-                    raise WorkflowError(
-                        "A selected Zoho message has no received timestamp."
-                    )
+                    continue
                 received_at = message.received_at.astimezone(UTC)
                 if start_utc <= received_at < end_utc:
                     # to select the mails that are within the time
@@ -566,14 +598,11 @@ def _fetch_and_convert(
         processing_day += timedelta(days=1)
 
     if not messages_in_interval:
-        logger.error(
+        logger.warning(
             "No target Zoho messages fell inside interval_utc=[%s, %s); "
-            "no workbook changes will be made.",
+            "the validated workbook will be uploaded unchanged.",
             start_utc.astimezone(UTC).isoformat(),
             end_utc.astimezone(UTC).isoformat(),
-        )
-        raise WorkflowError(
-            "No target Zoho messages were found in the requested cutoff interval."
         )
 
     for type_name, message, received_at in messages_in_interval:
@@ -584,22 +613,31 @@ def _fetch_and_convert(
             message.subject,
             received_at.isoformat(),
         )
-        report = parse_production_activities(
-            message.content,
-            subject=message.subject,
-            received_at=received_at,
-        )
+        try:
+            report = parse_production_activities(
+                message.content,
+                subject=message.subject,
+                received_at=received_at,
+            )
+        except ParsingError as error:
+            logger.warning(
+                "Skipping Zoho report that could not be parsed: "
+                "report_type=%s subject=%r received_at_utc=%s error=%s.",
+                type_name,
+                message.subject,
+                received_at.isoformat(),
+                error,
+            )
+            continue
         if not report.data:
-            logger.error(
+            logger.warning(
                 "Selected Zoho report produced no report tables: "
                 "report_type=%s subject=%r received_at_utc=%s.",
                 type_name,
                 message.subject,
                 received_at.isoformat(),
             )
-            raise WorkflowError(
-                f"DEApp found no report tables in a {type_name} message."
-            )
+            continue
         parsed_reports[type_name].append(report)
 
     logger.info(

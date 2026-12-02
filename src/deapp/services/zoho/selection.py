@@ -8,7 +8,11 @@ import logging
 import math
 import re
 
-from deapp.application.exceptions import SelectionError
+from deapp.application.exceptions import (
+    SelectionError,
+    ZohoMailError,
+    ZohoMessageError,
+)
 from deapp.logging.logger import log_function_call
 from deapp.services.zoho.mail_client import ZohoMailClient
 from deapp.services.zoho.models import ZohoMessage
@@ -173,10 +177,16 @@ def get_daily_messages_by_subject(
                 type_name,
                 subject,
             )
-            grouped[type_name].append(
-                mail_client.get_message(account_id, metadata)
+            message = _retrieve_selected_message(
+                mail_client,
+                account_id,
+                metadata,
+                processing_date=processing_date,
+                report_type=type_name,
             )
-            exact_match_count += 1
+            if message is not None:
+                grouped[type_name].append(message)
+                exact_match_count += 1
         else:
             ambiguous_match_count += 1
             logger.warning(
@@ -246,10 +256,16 @@ def get_daily_messages_by_subject(
             subject,
             best_score,
         )
-        grouped[best_type].append(
-            mail_client.get_message(account_id, metadata)
+        message = _retrieve_selected_message(
+            mail_client,
+            account_id,
+            metadata,
+            processing_date=processing_date,
+            report_type=best_type,
         )
-        fuzzy_match_count += 1
+        if message is not None:
+            grouped[best_type].append(message)
+            fuzzy_match_count += 1
 
     selected_by_type = ", ".join(
         f"{type_name}={len(messages)}"
@@ -270,6 +286,40 @@ def get_daily_messages_by_subject(
     )
 
     return grouped
+
+
+def _retrieve_selected_message(
+    mail_client: ZohoMailClient,
+    account_id: str,
+    metadata: dict[str, object],
+    *,
+    processing_date: date,
+    report_type: str,
+) -> ZohoMessage | None:
+    """Retrieve one message, skipping only unusable or missing messages."""
+    try:
+        return mail_client.get_message(account_id, metadata)
+    except ZohoMessageError as error:
+        logger.warning(
+            "Skipping selected Zoho message with unusable metadata or content: "
+            "processing_date=%s report_type=%s subject=%r error=%s.",
+            processing_date.isoformat(),
+            report_type,
+            metadata.get("subject"),
+            error,
+        )
+    except ZohoMailError as error:
+        if error.http_status_code != 404:
+            raise
+        logger.warning(
+            "Skipping selected Zoho message because its content endpoint "
+            "returned HTTP 404: processing_date=%s report_type=%s "
+            "subject=%r.",
+            processing_date.isoformat(),
+            report_type,
+            metadata.get("subject"),
+        )
+    return None
 
 
 def _normalize_subject(value: str) -> str:

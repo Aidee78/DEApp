@@ -150,7 +150,17 @@ def main() -> int:
             result.start_date,
             result.end_date,
         )
-    notify_status("Reports were saved to Dropbox successfully.", outcome="success")
+    if getattr(result, "records_prepared", None) == 0:
+        notify_status(
+            "No usable report records were available. The validated workbook "
+            "was uploaded unchanged.",
+            outcome="warning",
+        )
+    else:
+        notify_status(
+            "Reports were saved to Dropbox successfully.",
+            outcome="success",
+        )
 
     logger.info("DEApp stopped successfully.")
 

@@ -12,6 +12,7 @@ from deapp.application.exceptions import (
     DateRangeError,
     InputError,
     ZohoMailError,
+    ZohoMessageError,
 )
 from deapp.logging.logger import log_function_call
 from deapp.services.zoho.authentication import (
@@ -190,7 +191,7 @@ class ZohoMailClient:
         folder_id = metadata.get("folderId")
 
         if message_id is None or folder_id is None:
-            raise ZohoMailError(
+            raise ZohoMessageError(
                 "Zoho message metadata is missing its message or folder ID."
             )
 
@@ -205,13 +206,13 @@ class ZohoMailClient:
         payload = self._request_json("GET", url)
         data = payload.get("data")
         if not isinstance(data, dict):
-            raise ZohoMailError(
+            raise ZohoMessageError(
                 "Zoho Mail returned an invalid message content response."
             )
 
         content = data.get("content")
         if not isinstance(content, str):
-            raise ZohoMailError(
+            raise ZohoMessageError(
                 "Zoho Mail response did not contain message content."
             )
 
@@ -284,11 +285,19 @@ class ZohoMailClient:
                         continue
 
                 if not response.ok:
-                    logger.error(
-                        "Zoho Mail API request failed: method=%s http_status=%d.",
-                        method,
-                        response.status_code,
-                    )
+                    if response.status_code == 404:
+                        logger.warning(
+                            "Zoho Mail API request returned HTTP 404: "
+                            "method=%s.",
+                            method,
+                        )
+                    else:
+                        logger.error(
+                            "Zoho Mail API request failed: "
+                            "method=%s http_status=%d.",
+                            method,
+                            response.status_code,
+                        )
                     raise ZohoMailError(
                         "Zoho Mail API request failed with HTTP status "
                         f"{response.status_code}.",
@@ -411,6 +420,6 @@ class ZohoMailClient:
                 tz=timezone.utc,
             )
         except (TypeError, ValueError, OverflowError, OSError) as exc:
-            raise ZohoMailError(
+            raise ZohoMessageError(
                 "Zoho message contained an invalid received timestamp."
             ) from exc

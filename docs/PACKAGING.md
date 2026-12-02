@@ -32,6 +32,16 @@ The DEApp executable has no console and embeds `deapp.ico`; the PNG is added as
 a bundled runtime resource for toast notifications. `--noconfirm` replaces an
 existing output folder with the same name under `dist`.
 
+## Deploy a code-only update
+
+The current one-folder build embeds DEApp's Python application code in
+`DEApp.exe`; `_internal` contains the Python runtime dependencies and bundled
+resources. For a code-only change that does not add dependencies or change
+bundled resources, replace the deployed `DEApp.exe` with the newly built one.
+Keep the existing `_internal`, `config`, `data`, `logs`, and shared `.env`
+files in place. If dependencies or bundled resources change, deploy the full
+rebuilt `DEApp` folder so those files stay in sync with the executable.
+
 ## Prepare the portable folders
 
 PyInstaller creates `dist\DEApp`, `dist\Authorize-Zoho`, and
